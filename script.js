@@ -14,6 +14,7 @@ const ui = {
   best: document.getElementById("bestValue"),
   charge: document.getElementById("chargeValue"),
   startOverlay: document.getElementById("startOverlay"),
+  instructionsOverlay: document.getElementById("instructionsOverlay"),
   pauseOverlay: document.getElementById("pauseOverlay"),
   gameOverOverlay: document.getElementById("gameOverOverlay"),
   finalDistance: document.getElementById("finalDistance"),
@@ -87,7 +88,9 @@ function resetGame() {
 function startGame() {
   resetGame();
   state = "playing";
+  document.querySelector(".game-shell").classList.add("is-racing");
   ui.startOverlay.classList.add("overlay-hidden");
+  ui.instructionsOverlay.classList.add("overlay-hidden");
   ui.gameOverOverlay.classList.add("overlay-hidden");
   ui.pauseOverlay.classList.add("overlay-hidden");
   lastTime = performance.now();
@@ -507,9 +510,18 @@ function setKey(code, pressed) {
   if (code === "Space" || code === "KeyM") keys.magnet = pressed;
 }
 
+function closeInstructions() {
+  ui.instructionsOverlay.classList.add("overlay-hidden");
+  document.getElementById("instructionsButton").focus();
+}
+
 window.addEventListener("keydown", (event) => {
   if (["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
   setKey(event.code, true);
+  if (event.code === "Escape" && !ui.instructionsOverlay.classList.contains("overlay-hidden")) {
+    closeInstructions();
+    return;
+  }
   if (event.code === "Enter") {
     if (state === "menu" || state === "gameover") startGame();
     else if (state === "paused") resumeGame();
@@ -549,6 +561,12 @@ bindHold("rightButton", "right");
 bindHold("magnetButton", "magnet");
 
 document.getElementById("startButton").addEventListener("click", startGame);
+document.getElementById("instructionsButton").addEventListener("click", () => {
+  ui.instructionsOverlay.classList.remove("overlay-hidden");
+  document.getElementById("closeInstructionsButton").focus();
+});
+document.getElementById("closeInstructionsButton").addEventListener("click", closeInstructions);
+document.getElementById("instructionsStartButton").addEventListener("click", startGame);
 document.getElementById("restartButton").addEventListener("click", startGame);
 document.getElementById("pauseButton").addEventListener("click", () => {
   if (state === "playing") pauseGame();

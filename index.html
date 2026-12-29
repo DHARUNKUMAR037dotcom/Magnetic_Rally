@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#090d18">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080c16">
   <title>Magnetic Rally</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -29,22 +29,63 @@
     <button id="pauseButton" class="pause-button" type="button" aria-label="Pause game">II</button>
 
     <div id="startOverlay" class="overlay">
-      <section class="panel">
-        <div class="logo-mark" aria-hidden="true">
-          <span class="magnet-n">N</span>
-          <span class="magnet-s">S</span>
+      <section class="panel launch-panel">
+        <div class="brand-lockup">
+          <div class="logo-mark" aria-hidden="true">
+            <span class="magnet-n">N</span>
+            <span class="magnet-s">S</span>
+          </div>
+          <span>MR<span class="brand-divider">/</span> MOTORSPORT</span>
         </div>
-        <p class="eyebrow">CHAMPIONSHIP SERIES</p>
+        <p class="eyebrow"><span class="live-dot"></span> MAGNETIC ARCADE GRAND PRIX</p>
         <h1>MAGNETIC<br><span>RALLY</span></h1>
-        <p class="tagline">Harness the pull. Master the road.</p>
-        <button id="startButton" class="primary-button" type="button">
-          <span>START RACE</span>
-          <b>ENTER</b>
-        </button>
+        <p class="tagline">Own the racing line.<br>Feel the pull.</p>
+        <div class="race-specs" aria-label="Game features">
+          <span><b>01</b> ENDLESS SPRINT</span>
+          <i></i>
+          <span><b>02</b> MAGNETIC POWER</span>
+        </div>
+        <div class="launch-actions">
+          <button id="startButton" class="primary-button" type="button">
+            <span>START RACE</span>
+            <b aria-hidden="true">→</b>
+          </button>
+          <button id="instructionsButton" class="secondary-button" type="button">
+            <span class="play-icon" aria-hidden="true">?</span> HOW TO PLAY
+          </button>
+        </div>
         <div class="controls">
           <span><kbd>←</kbd><kbd>→</kbd> STEER</span>
           <span><kbd>SPACE</kbd> MAGNET</span>
         </div>
+        <p class="menu-caption">DODGE TRAFFIC <span>·</span> COLLECT CHARGE <span>·</span> GO THE DISTANCE</p>
+      </section>
+    </div>
+
+    <div id="instructionsOverlay" class="overlay overlay-hidden">
+      <section class="instructions-panel" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+        <button id="closeInstructionsButton" class="dialog-close" type="button" aria-label="Close instructions">×</button>
+        <p class="eyebrow">YOUR RACE, YOUR RULES</p>
+        <h2 id="instructionsTitle">HOW TO <span>PLAY</span></h2>
+        <p class="instructions-intro">Keep your cool, find the gaps, and let the magnetic field do the rest.</p>
+        <div class="instruction-list">
+          <div class="instruction-item">
+            <span class="instruction-icon steering-icon" aria-hidden="true">↔</span>
+            <div><strong>STEER CLEAR</strong><p>Use the arrow keys or touch controls to weave around rival cars.</p></div>
+          </div>
+          <div class="instruction-item">
+            <span class="instruction-icon magnet-icon" aria-hidden="true">N<span>S</span></span>
+            <div><strong>FLIP THE MAGNET</strong><p>Hold Space (or the magnet button) to pull in nearby charge orbs.</p></div>
+          </div>
+          <div class="instruction-item">
+            <span class="instruction-icon charge-icon" aria-hidden="true">↗</span>
+            <div><strong>BUILD YOUR RUN</strong><p>Collect charge, avoid traffic, and beat your best distance.</p></div>
+          </div>
+        </div>
+        <button id="instructionsStartButton" class="primary-button" type="button">
+          <span>GOT IT — LET'S RACE</span>
+          <b aria-hidden="true">→</b>
+        </button>
       </section>
     </div>
 
