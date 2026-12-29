@@ -52,7 +52,9 @@ const player = {
   invulnerable: 0,
   attached: false,
   attachedSide: null,
-  attachFlash: 0
+  attachFlash: 0,
+  stability: 100,
+  mismatchWarning: false
 };
 
 let traffic = [];
@@ -236,6 +238,8 @@ function resetGame() {
   player.attached = false;
   player.attachedSide = null;
   player.attachFlash = 0;
+  player.stability = 100;
+  player.mismatchWarning = false;
   updatePolarityUI();
   ui.best.textContent = `${Math.floor(bestDistance)} m`;
 }
@@ -379,6 +383,38 @@ function update(dt) {
     ctx.restore();
   }
 
+  if (player.mismatchWarning && state === "playing") {
+    const warnPulse = 0.6 + Math.sin(performance.now() * 0.03) * 0.4;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 179, 71, ${warnPulse})`;
+    ctx.shadowColor = "#ff5571";
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y, 38, 56, player.lean, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffb347";
+    ctx.font = "900 13px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText("! POLARITY MISMATCH", player.x, player.y - 62);
+    ctx.restore();
+  }
+
+  if (player.stability < 100 && state === "playing") {
+    const barW = 46;
+    const barH = 5;
+    const bx = player.x - barW / 2;
+    const by = player.y + 54;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 12, 22, 0.75)";
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = player.stability > 40 ? "#ffb347" : "#ff3158";
+    ctx.fillRect(bx, by, barW * (player.stability / 100), barH);
+    ctx.restore();
+  }
+
   if (magnetActive) {
     charge = Math.max(0, charge - dt * 25);
   } else {
@@ -416,36 +452,69 @@ function update(dt) {
   const inMagneticZone = zonePhase <= magneticZoneHeight;
   if (inMagneticZone) {
     const matchingSide = polarity === 1 ? "left" : "right";
-    const targetX = matchingSide === "left" ? safeLeft + 6 : safeRight - 6;
-    player.x += (targetX - player.x) * (1 - Math.exp(-11 * dt));
-    if (Math.abs(player.x - targetX) < 18) {
-      const justAttached = !player.attached || player.attachedSide !== matchingSide;
-      player.attached = true;
-      player.attachedSide = matchingSide;
-      if (justAttached) {
-        player.attachFlash = 0.35;
-        burst(player.x, player.y, polarity === 1 ? "#66edff" : "#ff5571", 16);
-      }
-      charge = Math.min(100, charge + dt * 18);
-      if (Math.random() < dt * 18) {
-        const edgeX = matchingSide === "left" ? trackLeft : trackRight;
-        particles.push({
-          x: (player.x + edgeX) * 0.5 + (Math.random() - 0.5) * 10,
-          y: player.y + (Math.random() - 0.5) * 28,
-          vx: (Math.random() - 0.5) * 40,
-          vy: (Math.random() - 0.5) * 40,
-          life: 0.25 + Math.random() * 0.2,
-          color: polarity === 1 ? "#66edff" : "#ff5571",
-          size: 2.5
-        });
-      }
-    } else {
+    const wrongSide = matchingSide === "left" ? "right" : "left";
+    const padWidth = (trackRight - trackLeft) * 0.28;
+    const onLeftPad = player.x <= trackLeft + padWidth + 10;
+    const onRightPad = player.x >= trackRight - padWidth - 10;
+    const onWrongPad = (wrongSide === "left" && onLeftPad) || (wrongSide === "right" && onRightPad);
+
+    if (onWrongPad) {
       player.attached = false;
       player.attachedSide = null;
+      player.mismatchWarning = true;
+      player.stability = Math.max(0, player.stability - dt * 28);
+      shake = Math.max(shake, 2.5);
+      if (Math.random() < dt * 16) {
+        particles.push({
+          x: player.x + (Math.random() - 0.5) * 32,
+          y: player.y + (Math.random() - 0.5) * 40,
+          vx: (Math.random() - 0.5) * 90,
+          vy: (Math.random() - 0.5) * 90,
+          life: 0.22 + Math.random() * 0.15,
+          color: "#ffb347",
+          size: 2.8
+        });
+      }
+      if (player.stability <= 0) {
+        endGame();
+        return;
+      }
+    } else {
+      player.mismatchWarning = false;
+      const targetX = matchingSide === "left" ? safeLeft + 6 : safeRight - 6;
+      player.x += (targetX - player.x) * (1 - Math.exp(-11 * dt));
+      if (Math.abs(player.x - targetX) < 18) {
+        const justAttached = !player.attached || player.attachedSide !== matchingSide;
+        player.attached = true;
+        player.attachedSide = matchingSide;
+        if (justAttached) {
+          player.attachFlash = 0.35;
+          burst(player.x, player.y, polarity === 1 ? "#66edff" : "#ff5571", 16);
+        }
+        charge = Math.min(100, charge + dt * 18);
+        player.stability = Math.min(100, player.stability + dt * 20);
+        if (Math.random() < dt * 18) {
+          const edgeX = matchingSide === "left" ? trackLeft : trackRight;
+          particles.push({
+            x: (player.x + edgeX) * 0.5 + (Math.random() - 0.5) * 10,
+            y: player.y + (Math.random() - 0.5) * 28,
+            vx: (Math.random() - 0.5) * 40,
+            vy: (Math.random() - 0.5) * 40,
+            life: 0.25 + Math.random() * 0.2,
+            color: polarity === 1 ? "#66edff" : "#ff5571",
+            size: 2.5
+          });
+        }
+      } else {
+        player.attached = false;
+        player.attachedSide = null;
+      }
     }
   } else {
     player.attached = false;
     player.attachedSide = null;
+    player.mismatchWarning = false;
+    player.stability = Math.min(100, player.stability + dt * 12);
   }
 
   spawnTimer -= dt;
@@ -484,6 +553,38 @@ function update(dt) {
       ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  if (player.mismatchWarning && state === "playing") {
+    const warnPulse = 0.6 + Math.sin(performance.now() * 0.03) * 0.4;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 179, 71, ${warnPulse})`;
+    ctx.shadowColor = "#ff5571";
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y, 38, 56, player.lean, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffb347";
+    ctx.font = "900 13px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText("! POLARITY MISMATCH", player.x, player.y - 62);
+    ctx.restore();
+  }
+
+  if (player.stability < 100 && state === "playing") {
+    const barW = 46;
+    const barH = 5;
+    const bx = player.x - barW / 2;
+    const by = player.y + 54;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 12, 22, 0.75)";
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = player.stability > 40 ? "#ffb347" : "#ff3158";
+    ctx.fillRect(bx, by, barW * (player.stability / 100), barH);
     ctx.restore();
   }
 
@@ -884,6 +985,38 @@ function drawPlayer() {
       ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  if (player.mismatchWarning && state === "playing") {
+    const warnPulse = 0.6 + Math.sin(performance.now() * 0.03) * 0.4;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 179, 71, ${warnPulse})`;
+    ctx.shadowColor = "#ff5571";
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y, 38, 56, player.lean, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffb347";
+    ctx.font = "900 13px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText("! POLARITY MISMATCH", player.x, player.y - 62);
+    ctx.restore();
+  }
+
+  if (player.stability < 100 && state === "playing") {
+    const barW = 46;
+    const barH = 5;
+    const bx = player.x - barW / 2;
+    const by = player.y + 54;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 12, 22, 0.75)";
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = player.stability > 40 ? "#ffb347" : "#ff3158";
+    ctx.fillRect(bx, by, barW * (player.stability / 100), barH);
     ctx.restore();
   }
 
