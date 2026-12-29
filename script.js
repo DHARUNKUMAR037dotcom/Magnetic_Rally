@@ -30,6 +30,7 @@ const keys = { left: false, right: false, magnet: false };
 let state = "menu";
 let lastTime = 0;
 let distance = 0;
+let score = 0;
 let level = 1;
 let levelBannerTimer = 0;
 let level2Timer = 0;
@@ -212,6 +213,7 @@ function togglePolarity() {
   updatePolarityUI();
   if (state === "playing") {
     charge = Math.max(0, charge - 6);
+    score += 25;
     playSound("polarity");
     const color = polarity === 1 ? "#66edff" : "#ff5571";
     burst(player.x, player.y, color, 12);
@@ -232,6 +234,7 @@ function togglePolarity() {
 
 function resetGame() {
   distance = 0;
+  score = 0;
   level = 1;
   levelBannerTimer = 2.5;
   level2Timer = 0;
@@ -458,7 +461,9 @@ function update(dt) {
 
   const maxSpeed = level === 1 ? 310 : 560;
   speed = clamp(speed + dt * (level === 1 ? 1.8 : 4.2), 260, maxSpeed);
-  distance += speed * dt * 0.035;
+  const distDelta = speed * dt * 0.035;
+  distance += distDelta;
+  score += distDelta * 3;
   if (level === 1 && distance >= 250) {
     level = 2;
     levelBannerTimer = 2.6;
@@ -770,7 +775,10 @@ function update(dt) {
       if (state !== "playing") break;
       continue;
     }
-    if (car.y > H + 120) traffic.splice(i, 1);
+    if (car.y > H + 120) {
+      traffic.splice(i, 1);
+      score += 40;
+    }
   }
 
   for (let i = obstacles.length - 1; i >= 0; i--) {
@@ -802,7 +810,10 @@ function update(dt) {
       if (state !== "playing") break;
       continue;
     }
-    if (obs.y > H + 80) obstacles.splice(i, 1);
+    if (obs.y > H + 80) {
+      obstacles.splice(i, 1);
+      score += 50;
+    }
   }
 
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -819,6 +830,7 @@ function update(dt) {
     }
     if (distanceToPlayer < player.collisionWidth * 0.6 + pickup.radius) {
       charge = Math.min(100, charge + 38);
+      score += 100;
       burst(pickup.x, pickup.y, "#66e9ff", 12);
       pickups.splice(i, 1);
     } else if (pickup.y > H + 40) {
@@ -1529,6 +1541,21 @@ function drawObstacles() {
 
 function drawLevelGuide() {
   if (state !== "playing") return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 12, 22, 0.82)";
+  ctx.strokeStyle = "rgba(102, 237, 255, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(14, 96, 126, 28, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#e6fbff";
+  ctx.font = "800 12px Segoe UI";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`SCORE: ${Math.floor(score)}`, 77, 110);
+  ctx.restore();
 
   if (level === 2) {
     const urgent = level2Timer <= 10;
