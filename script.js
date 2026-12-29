@@ -871,7 +871,9 @@ function closeInstructions() {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
+  if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD", "Space"].includes(event.code)) {
+    event.preventDefault();
+  }
   setKey(event.code, true);
   if (event.code === "Escape" && !ui.instructionsOverlay.classList.contains("overlay-hidden")) {
     closeInstructions();
@@ -900,15 +902,16 @@ function bindHold(buttonId, keyName) {
   const press = (event) => {
     event.preventDefault();
     keys[keyName] = true;
+    button.setPointerCapture(event.pointerId);
   };
   const release = (event) => {
-    event.preventDefault();
+    if (event.cancelable) event.preventDefault();
     keys[keyName] = false;
   };
   button.addEventListener("pointerdown", press);
   button.addEventListener("pointerup", release);
   button.addEventListener("pointercancel", release);
-  button.addEventListener("pointerleave", release);
+  button.addEventListener("lostpointercapture", release);
 }
 
 bindHold("leftButton", "left");

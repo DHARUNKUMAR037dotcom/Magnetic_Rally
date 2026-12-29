@@ -648,6 +648,16 @@ kbd {
   font-weight: 900;
   backdrop-filter: blur(6px);
   pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 100ms ease, background 100ms ease, border-color 100ms ease;
+}
+
+.touch-controls button:active {
+  transform: scale(0.94);
+  border-color: rgba(102, 237, 255, 0.75);
+  background: rgba(28, 91, 131, 0.82);
 }
 
 #magnetButton {
