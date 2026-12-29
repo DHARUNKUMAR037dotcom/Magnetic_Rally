@@ -33,6 +33,7 @@ let distance = 0;
 let speed = 260;
 let charge = 100;
 let polarity = 1;
+let polarityBlend = 1;
 let roadOffset = 0;
 let shake = 0;
 let spawnTimer = 0;
@@ -57,6 +58,7 @@ const player = {
 let traffic = [];
 let pickups = [];
 let particles = [];
+let polarityWaves = [];
 
 const trafficColors = ["#ef3159", "#20b9c9", "#f2a63b", "#7e64eb", "#e7edf7"];
 
@@ -185,12 +187,31 @@ function updatePolarityUI() {
   ui.magnetButton.setAttribute("aria-pressed", String(isPositive));
 }
 
+function polarityColor(alpha = 1) {
+  const r = Math.round(255 + (102 - 255) * polarityBlend);
+  const g = Math.round(85 + (237 - 85) * polarityBlend);
+  const b = Math.round(113 + (255 - 113) * polarityBlend);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function togglePolarity() {
   polarity = -polarity;
   updatePolarityUI();
   if (state === "playing") {
     const color = polarity === 1 ? "#66edff" : "#ff5571";
-    burst(player.x, player.y, color, 8);
+    burst(player.x, player.y, color, 12);
+    for (let i = 0; i < 3; i++) {
+      polarityWaves.push({
+        x: player.x,
+        y: player.y,
+        radius: 18 + i * 10,
+        maxRadius: 115 + i * 28,
+        speed: 240 + i * 45,
+        alpha: 0.9 - i * 0.15,
+        color,
+        lineWidth: 3.5 - i * 0.7
+      });
+    }
   }
 }
 
@@ -199,6 +220,7 @@ function resetGame() {
   speed = 260;
   charge = 100;
   polarity = 1;
+  polarityBlend = 1;
   roadOffset = 0;
   shake = 0;
   spawnTimer = 0.8;
@@ -206,6 +228,7 @@ function resetGame() {
   traffic = [];
   pickups = [];
   particles = [];
+  polarityWaves = [];
   player.x = W / 2;
   player.vx = 0;
   player.lean = 0;
@@ -318,6 +341,19 @@ function update(dt) {
   shake = Math.max(0, shake - dt * 30);
   player.invulnerable = Math.max(0, player.invulnerable - dt);
   player.attachFlash = Math.max(0, player.attachFlash - dt);
+  const targetPolarityBlend = polarity === 1 ? 1 : 0;
+  polarityBlend += (targetPolarityBlend - polarityBlend) * (1 - Math.exp(-12 * dt));
+
+  for (let i = polarityWaves.length - 1; i >= 0; i--) {
+    const wave = polarityWaves[i];
+    wave.x = player.x;
+    wave.y = player.y;
+    wave.radius += wave.speed * dt;
+    wave.alpha = Math.max(0, (1 - wave.radius / wave.maxRadius) * 0.85);
+    if (wave.radius >= wave.maxRadius || wave.alpha <= 0.02) {
+      polarityWaves.splice(i, 1);
+    }
+  }
 
   const steering = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   const targetVelocity = steering * 310;
@@ -328,6 +364,21 @@ function update(dt) {
   player.lean += (targetLean - player.lean) * (1 - Math.exp(-9 * dt));
 
   const magnetActive = keys.magnet && charge > 0;
+  if (polarityWaves.length > 0 && state === "playing") {
+    ctx.save();
+    for (const wave of polarityWaves) {
+      ctx.strokeStyle = wave.color;
+      ctx.shadowColor = wave.color;
+      ctx.shadowBlur = 18;
+      ctx.globalAlpha = wave.alpha;
+      ctx.lineWidth = wave.lineWidth;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (magnetActive) {
     charge = Math.max(0, charge - dt * 25);
   } else {
@@ -421,7 +472,22 @@ function update(dt) {
     car.wobble += dt * 2;
     car.x += Math.sin(car.wobble) * 8 * dt;
 
-    if (magnetActive) {
+    if (polarityWaves.length > 0 && state === "playing") {
+    ctx.save();
+    for (const wave of polarityWaves) {
+      ctx.strokeStyle = wave.color;
+      ctx.shadowColor = wave.color;
+      ctx.shadowBlur = 18;
+      ctx.globalAlpha = wave.alpha;
+      ctx.lineWidth = wave.lineWidth;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (magnetActive) {
       const pull = clamp((player.y - car.y) / 300, 0.15, 1);
       car.x += (player.x - car.x) * dt * 0.22 * pull;
     }
@@ -806,6 +872,21 @@ function drawPlayer() {
     ctx.restore();
   }
 
+  if (polarityWaves.length > 0 && state === "playing") {
+    ctx.save();
+    for (const wave of polarityWaves) {
+      ctx.strokeStyle = wave.color;
+      ctx.shadowColor = wave.color;
+      ctx.shadowBlur = 18;
+      ctx.globalAlpha = wave.alpha;
+      ctx.lineWidth = wave.lineWidth;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (magnetActive) {
     ctx.save();
     ctx.translate(player.x, player.y);
@@ -832,10 +913,10 @@ function drawPlayer() {
   ctx.ellipse(2, 8, 24, 37, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.globalAlpha = 0.22;
-  ctx.shadowColor = "#39dfff";
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = "#39dfff";
+  ctx.globalAlpha = 0.28;
+  ctx.shadowColor = polarityColor(1);
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = polarityColor(1);
   ctx.beginPath();
   ctx.ellipse(0, 5, 19, 31, 0, 0, Math.PI * 2);
   ctx.fill();
