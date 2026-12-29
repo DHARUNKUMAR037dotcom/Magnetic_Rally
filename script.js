@@ -38,7 +38,10 @@ const player = {
   y: 610,
   width: 48,
   height: 82,
+  collisionWidth: 36,
+  collisionHeight: 66,
   vx: 0,
+  lean: 0,
   invulnerable: 0
 };
 
@@ -177,6 +180,7 @@ function resetGame() {
   particles = [];
   player.x = W / 2;
   player.vx = 0;
+  player.lean = 0;
   player.invulnerable = 0;
   ui.best.textContent = `${Math.floor(bestDistance)} m`;
 }
@@ -283,9 +287,12 @@ function update(dt) {
   player.invulnerable = Math.max(0, player.invulnerable - dt);
 
   const steering = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  player.vx += steering * 1250 * dt;
-  player.vx *= Math.pow(0.002, dt);
+  const targetVelocity = steering * 310;
+  const response = 1 - Math.exp(-10 * dt);
+  player.vx += (targetVelocity - player.vx) * response;
   player.x += player.vx * dt;
+  const targetLean = clamp(player.vx / 310, -1, 1) * 0.075;
+  player.lean += (targetLean - player.lean) * (1 - Math.exp(-9 * dt));
 
   const magnetActive = keys.magnet && charge > 0;
   if (magnetActive) {
@@ -294,14 +301,31 @@ function update(dt) {
     charge = Math.min(100, charge + dt * 10);
   }
 
-  const playerBounds = roadBoundsAt(player.y);
-  if (player.x - player.width / 2 < playerBounds.left + 4) {
-    player.x = playerBounds.left + player.width / 2 + 4;
-    player.vx *= -0.25;
+  const leanMagnitude = Math.abs(player.lean);
+  const cosLean = Math.cos(leanMagnitude);
+  const sinLean = Math.sin(leanMagnitude);
+  const visualHalfWidth = player.width / 2 * cosLean + player.height / 2 * sinLean;
+  const visualHalfHeight = player.height / 2 * cosLean + player.width / 2 * sinLean;
+  let trackLeft = -Infinity;
+  let trackRight = Infinity;
+  const carTop = player.y - visualHalfHeight;
+  const carBottom = player.y + visualHalfHeight;
+  for (let y = carTop; y < carBottom; y += 8) {
+    const bounds = roadBoundsAt(y);
+    trackLeft = Math.max(trackLeft, bounds.left);
+    trackRight = Math.min(trackRight, bounds.right);
   }
-  if (player.x + player.width / 2 > playerBounds.right - 4) {
-    player.x = playerBounds.right - player.width / 2 - 4;
-    player.vx *= -0.25;
+  const rearBounds = roadBoundsAt(carBottom);
+  trackLeft = Math.max(trackLeft, rearBounds.left);
+  trackRight = Math.min(trackRight, rearBounds.right);
+  const safeLeft = trackLeft + visualHalfWidth + 3;
+  const safeRight = trackRight - visualHalfWidth - 3;
+  if (player.x < safeLeft) {
+    player.x = safeLeft;
+    if (player.vx < 0) player.vx = 0;
+  } else if (player.x > safeRight) {
+    player.x = safeRight;
+    if (player.vx > 0) player.vx = 0;
   }
 
   spawnTimer -= dt;
@@ -316,6 +340,12 @@ function update(dt) {
     pickupTimer = 5 + Math.random() * 4;
   }
 
+  const playerHitbox = {
+    x: player.x,
+    y: player.y,
+    width: player.collisionWidth * cosLean + player.collisionHeight * sinLean,
+    height: player.collisionHeight * cosLean + player.collisionWidth * sinLean
+  };
   for (let i = traffic.length - 1; i >= 0; i--) {
     const car = traffic[i];
     car.y += (speed - car.speed) * dt;
@@ -327,7 +357,7 @@ function update(dt) {
       car.x += (player.x - car.x) * dt * 0.22 * pull;
     }
 
-    if (rectsOverlap(player, car) && player.invulnerable <= 0) {
+    if (rectsOverlap(playerHitbox, car) && player.invulnerable <= 0) {
       traffic.splice(i, 1);
       endGame();
       break;
@@ -347,7 +377,7 @@ function update(dt) {
       pickup.x += dx * dt * 4.2;
       pickup.y += dy * dt * 2.5;
     }
-    if (distanceToPlayer < player.width * 0.7 + pickup.radius) {
+    if (distanceToPlayer < player.collisionWidth * 0.6 + pickup.radius) {
       charge = Math.min(100, charge + 38);
       burst(pickup.x, pickup.y, "#66e9ff", 12);
       pickups.splice(i, 1);
@@ -560,7 +590,7 @@ function drawRoad() {
   }
 }
 
-function drawCar(car, isPlayer = false) {
+function drawCar(car) {
   ctx.save();
   ctx.translate(car.x, car.y);
 
@@ -591,7 +621,7 @@ function drawCar(car, isPlayer = false) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = isPlayer ? "#dffcff" : "#ffcdd8";
+  ctx.fillStyle = "#ffcdd8";
   ctx.fillRect(-car.width * 0.27, -car.height * 0.43, car.width * 0.15, 5);
   ctx.fillRect(car.width * 0.12, -car.height * 0.43, car.width * 0.15, 5);
 
@@ -625,19 +655,148 @@ function drawPlayer() {
     ctx.stroke();
     ctx.restore();
   }
-  drawCar({ ...player, width: player.width, height: player.height, color: "#e9eff7" }, true);
 
   ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.fillStyle = "#1b66ff";
+  const bob = Math.sin(performance.now() * 0.008) * 0.45;
+  ctx.translate(player.x, player.y + bob);
+  ctx.rotate(player.lean);
+
+  ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
   ctx.beginPath();
-  ctx.moveTo(-12, -4);
-  ctx.lineTo(0, -38);
-  ctx.lineTo(12, -4);
-  ctx.lineTo(7, 8);
-  ctx.lineTo(-7, 8);
+  ctx.ellipse(2, 8, 24, 37, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = 0.22;
+  ctx.shadowColor = "#39dfff";
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#39dfff";
+  ctx.beginPath();
+  ctx.ellipse(0, 5, 19, 31, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "#080d16";
+  for (const wheelY of [-23, 21]) {
+    ctx.fillRect(-21, wheelY - 8, 8, 17);
+    ctx.fillRect(13, wheelY - 8, 8, 17);
+    ctx.fillStyle = "#4a5667";
+    ctx.fillRect(-20, wheelY - 5, 2, 10);
+    ctx.fillRect(18, wheelY - 5, 2, 10);
+    ctx.fillStyle = "#080d16";
+  }
+
+  const body = ctx.createLinearGradient(-22, 0, 22, 0);
+  body.addColorStop(0, "#cbd8e8");
+  body.addColorStop(0.18, "#f7fbff");
+  body.addColorStop(0.5, "#e5f0ff");
+  body.addColorStop(0.82, "#f7fbff");
+  body.addColorStop(1, "#b8c8dc");
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(0, -41);
+  ctx.quadraticCurveTo(10, -40, 14, -32);
+  ctx.lineTo(20, -12);
+  ctx.quadraticCurveTo(23, -2, 21, 12);
+  ctx.lineTo(18, 33);
+  ctx.quadraticCurveTo(16, 40, 9, 41);
+  ctx.lineTo(-9, 41);
+  ctx.quadraticCurveTo(-16, 40, -18, 33);
+  ctx.lineTo(-21, 12);
+  ctx.quadraticCurveTo(-23, -2, -20, -12);
+  ctx.lineTo(-14, -32);
+  ctx.quadraticCurveTo(-10, -40, 0, -41);
   ctx.closePath();
   ctx.fill();
+
+  ctx.strokeStyle = "rgba(82, 225, 255, 0.9)";
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = "#3ce4ff";
+  ctx.shadowBlur = 7;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "#176bff";
+  ctx.beginPath();
+  ctx.moveTo(0, -38);
+  ctx.lineTo(-8, -27);
+  ctx.lineTo(-10, -17);
+  ctx.lineTo(10, -17);
+  ctx.lineTo(8, -27);
+  ctx.closePath();
+  ctx.fill();
+
+  const glass = ctx.createLinearGradient(0, -17, 0, 2);
+  glass.addColorStop(0, "#19304b");
+  glass.addColorStop(0.55, "#467b9c");
+  glass.addColorStop(1, "#162a42");
+  ctx.fillStyle = glass;
+  ctx.beginPath();
+  ctx.moveTo(-11, -14);
+  ctx.quadraticCurveTo(0, -18, 11, -14);
+  ctx.lineTo(13, -2);
+  ctx.lineTo(10, 2);
+  ctx.lineTo(-10, 2);
+  ctx.lineTo(-13, -2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(178, 242, 255, 0.65)";
+  ctx.beginPath();
+  ctx.moveTo(-8, -13);
+  ctx.lineTo(-3, -15);
+  ctx.lineTo(-4, -4);
+  ctx.lineTo(-10, -3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#26374b";
+  ctx.beginPath();
+  ctx.moveTo(-10, 5);
+  ctx.lineTo(10, 5);
+  ctx.lineTo(12, 17);
+  ctx.lineTo(8, 22);
+  ctx.lineTo(-8, 22);
+  ctx.lineTo(-12, 17);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(118, 206, 232, 0.45)";
+  ctx.fillRect(-8, 8, 16, 2);
+  ctx.fillStyle = "#b5d3e6";
+  ctx.font = "900 5px Segoe UI";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("MR", 0, 14);
+
+  ctx.fillStyle = "#20bfdc";
+  ctx.fillRect(-17, -8, 3, 24);
+  ctx.fillRect(14, -8, 3, 24);
+  ctx.fillStyle = "#ff456b";
+  ctx.fillRect(-17, 16, 3, 12);
+  ctx.fillRect(14, 16, 3, 12);
+
+  ctx.fillStyle = "#dffcff";
+  ctx.shadowColor = "#76f5ff";
+  ctx.shadowBlur = 10;
+  ctx.fillRect(-13, -37, 7, 3);
+  ctx.fillRect(6, -37, 7, 3);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "#ff3d61";
+  ctx.shadowColor = "#ff3158";
+  ctx.shadowBlur = 8;
+  ctx.fillRect(-13, 35, 7, 3);
+  ctx.fillRect(6, 35, 7, 3);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "#263446";
+  ctx.fillRect(-15, 30, 30, 4);
+  ctx.fillStyle = "#64eaff";
+  ctx.fillRect(-12, 30, 24, 1);
+
+  ctx.fillStyle = "#52e6ff";
+  ctx.fillRect(-22, -15, 4, 5);
+  ctx.fillRect(18, -15, 4, 5);
   ctx.restore();
 }
 
