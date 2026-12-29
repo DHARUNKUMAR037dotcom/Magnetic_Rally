@@ -32,6 +32,7 @@ let lastTime = 0;
 let distance = 0;
 let level = 1;
 let levelBannerTimer = 0;
+let level2Timer = 0;
 let speed = 260;
 let charge = 100;
 let polarity = 1;
@@ -233,6 +234,7 @@ function resetGame() {
   distance = 0;
   level = 1;
   levelBannerTimer = 2.5;
+  level2Timer = 0;
   speed = 260;
   charge = 100;
   polarity = 1;
@@ -454,12 +456,20 @@ function rectsOverlap(a, b) {
 function update(dt) {
   if (state !== "playing") return;
 
-  const maxSpeed = level === 1 ? 310 : 520;
-  speed = clamp(speed + dt * (level === 1 ? 1.8 : 3.5), 260, maxSpeed);
+  const maxSpeed = level === 1 ? 310 : 560;
+  speed = clamp(speed + dt * (level === 1 ? 1.8 : 4.2), 260, maxSpeed);
   distance += speed * dt * 0.035;
   if (level === 1 && distance >= 250) {
     level = 2;
     levelBannerTimer = 2.6;
+    level2Timer = 45;
+  }
+  if (level === 2) {
+    level2Timer = Math.max(0, level2Timer - dt);
+    if (level2Timer <= 0) {
+      endGame();
+      return;
+    }
   }
   levelBannerTimer = Math.max(0, levelBannerTimer - dt);
   roadOffset += speed * dt;
@@ -1519,6 +1529,32 @@ function drawObstacles() {
 
 function drawLevelGuide() {
   if (state !== "playing") return;
+
+  if (level === 2) {
+    const urgent = level2Timer <= 10;
+    const critical = level2Timer <= 5;
+    const pulse = critical ? 0.65 + Math.sin(performance.now() * 0.02) * 0.35 : 1;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 12, 22, 0.85)";
+    ctx.strokeStyle = critical
+      ? `rgba(255, 49, 88, ${pulse})`
+      : urgent
+        ? "rgba(255, 179, 71, 0.85)"
+        : "rgba(102, 237, 255, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - 74, 96, 148, 30, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = critical ? "#ff5571" : urgent ? "#ffd27d" : "#e6fbff";
+    ctx.font = "900 13px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`TIME: ${level2Timer.toFixed(1)}s`, W / 2, 111);
+    ctx.restore();
+  }
+
   let text = "";
   if (level === 1) {
     if (distance < 55) text = "LEVEL 1: TRAINING · STEER WITH ← / → OR A / D";
@@ -1526,16 +1562,17 @@ function drawLevelGuide() {
     else if (distance < 185) text = "MATCH POLARITY TO ATTACH TO SIDE MAGNETIC RAILS";
     else text = "COLLECT ENERGY ORBS & DODGE SIMPLE OBSTACLES";
   } else if (levelBannerTimer > 0) {
-    text = "LEVEL 2 · FULL RACE — WATCH FOR MOVING & MAGNETIC HAZARDS";
+    text = "LEVEL 2 · 45s CHALLENGE — BEAT THE CLOCK!";
   }
   if (!text) return;
 
+  const bannerY = level === 2 ? 134 : 96;
   ctx.save();
   ctx.fillStyle = "rgba(8, 12, 22, 0.78)";
   ctx.strokeStyle = level === 1 ? "rgba(102, 237, 255, 0.55)" : "rgba(255, 179, 71, 0.7)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(24, 96, W - 48, 30, 8);
+  ctx.roundRect(24, bannerY, W - 48, 30, 8);
   ctx.fill();
   ctx.stroke();
 
@@ -1543,7 +1580,7 @@ function drawLevelGuide() {
   ctx.font = "700 11px Segoe UI";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, W / 2, 111);
+  ctx.fillText(text, W / 2, bannerY + 15);
   ctx.restore();
 }
 
