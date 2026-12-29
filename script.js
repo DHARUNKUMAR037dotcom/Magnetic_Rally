@@ -8,11 +8,16 @@ const H = 720;
 const roadTop = 88;
 const laneDividers = [1 / 3, 2 / 3];
 const magneticZoneSpacing = 590;
+const magneticZoneHeight = 110;
 
 const ui = {
   distance: document.getElementById("distanceValue"),
   best: document.getElementById("bestValue"),
   charge: document.getElementById("chargeValue"),
+  polarity: document.getElementById("polarityValue"),
+  magnetButton: document.getElementById("magnetButton"),
+  magnetPole: document.getElementById("magnetPole"),
+  magnetSign: document.getElementById("magnetSign"),
   startOverlay: document.getElementById("startOverlay"),
   instructionsOverlay: document.getElementById("instructionsOverlay"),
   pauseOverlay: document.getElementById("pauseOverlay"),
@@ -27,6 +32,7 @@ let lastTime = 0;
 let distance = 0;
 let speed = 260;
 let charge = 100;
+let polarity = 1;
 let roadOffset = 0;
 let shake = 0;
 let spawnTimer = 0;
@@ -42,7 +48,10 @@ const player = {
   collisionHeight: 66,
   vx: 0,
   lean: 0,
-  invulnerable: 0
+  invulnerable: 0,
+  attached: false,
+  attachedSide: null,
+  attachFlash: 0
 };
 
 let traffic = [];
@@ -167,10 +176,29 @@ function drawRoadsidePost(side, y, scale, accent) {
   ctx.restore();
 }
 
+function updatePolarityUI() {
+  const isPositive = polarity === 1;
+  ui.polarity.textContent = isPositive ? "+ POSITIVE" : "- NEGATIVE";
+  ui.polarity.classList.toggle("is-negative", !isPositive);
+  ui.magnetPole.textContent = isPositive ? "N" : "S";
+  ui.magnetSign.textContent = isPositive ? "+" : "-";
+  ui.magnetButton.setAttribute("aria-pressed", String(isPositive));
+}
+
+function togglePolarity() {
+  polarity = -polarity;
+  updatePolarityUI();
+  if (state === "playing") {
+    const color = polarity === 1 ? "#66edff" : "#ff5571";
+    burst(player.x, player.y, color, 8);
+  }
+}
+
 function resetGame() {
   distance = 0;
   speed = 260;
   charge = 100;
+  polarity = 1;
   roadOffset = 0;
   shake = 0;
   spawnTimer = 0.8;
@@ -182,6 +210,10 @@ function resetGame() {
   player.vx = 0;
   player.lean = 0;
   player.invulnerable = 0;
+  player.attached = false;
+  player.attachedSide = null;
+  player.attachFlash = 0;
+  updatePolarityUI();
   ui.best.textContent = `${Math.floor(bestDistance)} m`;
 }
 
@@ -285,6 +317,7 @@ function update(dt) {
   roadOffset += speed * dt;
   shake = Math.max(0, shake - dt * 30);
   player.invulnerable = Math.max(0, player.invulnerable - dt);
+  player.attachFlash = Math.max(0, player.attachFlash - dt);
 
   const steering = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   const targetVelocity = steering * 310;
@@ -326,6 +359,42 @@ function update(dt) {
   } else if (player.x > safeRight) {
     player.x = safeRight;
     if (player.vx > 0) player.vx = 0;
+  }
+
+  const zonePhase = ((player.y - roadTop + roadOffset) % magneticZoneSpacing + magneticZoneSpacing) % magneticZoneSpacing;
+  const inMagneticZone = zonePhase <= magneticZoneHeight;
+  if (inMagneticZone) {
+    const matchingSide = polarity === 1 ? "left" : "right";
+    const targetX = matchingSide === "left" ? safeLeft + 6 : safeRight - 6;
+    player.x += (targetX - player.x) * (1 - Math.exp(-11 * dt));
+    if (Math.abs(player.x - targetX) < 18) {
+      const justAttached = !player.attached || player.attachedSide !== matchingSide;
+      player.attached = true;
+      player.attachedSide = matchingSide;
+      if (justAttached) {
+        player.attachFlash = 0.35;
+        burst(player.x, player.y, polarity === 1 ? "#66edff" : "#ff5571", 16);
+      }
+      charge = Math.min(100, charge + dt * 18);
+      if (Math.random() < dt * 18) {
+        const edgeX = matchingSide === "left" ? trackLeft : trackRight;
+        particles.push({
+          x: (player.x + edgeX) * 0.5 + (Math.random() - 0.5) * 10,
+          y: player.y + (Math.random() - 0.5) * 28,
+          vx: (Math.random() - 0.5) * 40,
+          vy: (Math.random() - 0.5) * 40,
+          life: 0.25 + Math.random() * 0.2,
+          color: polarity === 1 ? "#66edff" : "#ff5571",
+          size: 2.5
+        });
+      }
+    } else {
+      player.attached = false;
+      player.attachedSide = null;
+    }
+  } else {
+    player.attached = false;
+    player.attachedSide = null;
   }
 
   spawnTimer -= dt;
@@ -474,46 +543,94 @@ function drawMagneticSections() {
   const offset = roadOffset % magneticZoneSpacing;
   for (let y = roadTop - offset; y < H; y += magneticZoneSpacing) {
     const top = Math.max(roadTop, y);
-    const bottom = Math.min(H, y + 88);
+    const bottom = Math.min(H, y + magneticZoneHeight);
     if (bottom <= top) continue;
 
     ctx.save();
     traceTrackShape(top, bottom);
     ctx.clip();
 
-    const field = ctx.createLinearGradient(0, top, 0, bottom);
-    field.addColorStop(0, "rgba(41, 195, 255, 0.2)");
-    field.addColorStop(0.5, "rgba(37, 120, 255, 0.11)");
-    field.addColorStop(1, "rgba(255, 65, 113, 0.18)");
-    ctx.fillStyle = field;
-    ctx.fillRect(0, top, W, bottom - top);
-
-    ctx.strokeStyle = "rgba(112, 239, 255, 0.44)";
-    ctx.lineWidth = 1;
-    for (let stripeY = top + 8; stripeY < bottom; stripeY += 13) {
+    // Left-side magnetic track section (N / +)
+    const steps = Math.max(2, Math.ceil((bottom - top) / 12));
     ctx.beginPath();
-    ctx.moveTo(roadBoundsAt(stripeY).left, stripeY);
-    ctx.lineTo(roadBoundsAt(stripeY).right, stripeY);
-    ctx.stroke();
+    for (let i = 0; i <= steps; i++) {
+      const sy = top + (bottom - top) * i / steps;
+      const b = roadBoundsAt(sy);
+      if (i === 0) ctx.moveTo(b.left, sy);
+      else ctx.lineTo(b.left, sy);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const sy = top + (bottom - top) * i / steps;
+      const b = roadBoundsAt(sy);
+      const padW = (b.right - b.left) * 0.28;
+      ctx.lineTo(b.left + padW, sy);
+    }
+    ctx.closePath();
+    const leftGrad = ctx.createLinearGradient(0, top, 0, bottom);
+    leftGrad.addColorStop(0, "rgba(41, 195, 255, 0.34)");
+    leftGrad.addColorStop(0.5, "rgba(57, 223, 255, 0.22)");
+    leftGrad.addColorStop(1, "rgba(41, 195, 255, 0.34)");
+    ctx.fillStyle = leftGrad;
+    ctx.fill();
+
+    // Right-side magnetic track section (S / -)
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const sy = top + (bottom - top) * i / steps;
+      const b = roadBoundsAt(sy);
+      const padW = (b.right - b.left) * 0.28;
+      if (i === 0) ctx.moveTo(b.right - padW, sy);
+      else ctx.lineTo(b.right - padW, sy);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const sy = top + (bottom - top) * i / steps;
+      const b = roadBoundsAt(sy);
+      ctx.lineTo(b.right, sy);
+    }
+    ctx.closePath();
+    const rightGrad = ctx.createLinearGradient(0, top, 0, bottom);
+    rightGrad.addColorStop(0, "rgba(255, 65, 113, 0.34)");
+    rightGrad.addColorStop(0.5, "rgba(255, 49, 88, 0.22)");
+    rightGrad.addColorStop(1, "rgba(255, 65, 113, 0.34)");
+    ctx.fillStyle = rightGrad;
+    ctx.fill();
+
+    // Energy stripes on both side sections
+    ctx.lineWidth = 1.5;
+    for (let stripeY = top + 8; stripeY < bottom; stripeY += 13) {
+      const b = roadBoundsAt(stripeY);
+      const padW = (b.right - b.left) * 0.28;
+      ctx.strokeStyle = "rgba(112, 239, 255, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(b.left, stripeY);
+      ctx.lineTo(b.left + padW, stripeY);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 110, 145, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(b.right - padW, stripeY);
+      ctx.lineTo(b.right, stripeY);
+      ctx.stroke();
     }
 
     const centerY = (top + bottom) / 2;
     const bounds = roadBoundsAt(centerY);
-    const laneWidth = (bounds.right - bounds.left) / 3;
+    const padW = (bounds.right - bounds.left) * 0.28;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `900 ${8 + clamp((centerY - roadTop) / (H - roadTop), 0, 1) * 5}px Segoe UI`;
-    ctx.fillStyle = "rgba(224, 252, 255, 0.85)";
+    ctx.font = `900 ${9 + clamp((centerY - roadTop) / (H - roadTop), 0, 1) * 5}px Segoe UI`;
+    ctx.fillStyle = "rgba(224, 252, 255, 0.95)";
     ctx.shadowColor = "#46dfff";
-    ctx.shadowBlur = 10;
-    ctx.fillText("N", bounds.left + laneWidth * 0.5, centerY);
-    ctx.fillStyle = "rgba(255, 220, 229, 0.85)";
+    ctx.shadowBlur = 12;
+    ctx.fillText("N+", bounds.left + padW * 0.5, centerY);
+    ctx.fillStyle = "rgba(255, 220, 229, 0.95)";
     ctx.shadowColor = "#ff5571";
-    ctx.fillText("S", bounds.left + laneWidth * 2.5, centerY);
+    ctx.fillText("S-", bounds.right - padW * 0.5, centerY);
     ctx.restore();
 
-    fillTrackArea(top, Math.min(top + 3, bottom), 0, "#66edff");
-    fillTrackArea(Math.max(bottom - 3, top), bottom, 0, "#ff5571");
+    // Glowing magnetic rails along both road edges
+    drawEdgeStripe("left", top, bottom, 7, polarity === 1 ? "#66edff" : "rgba(102, 237, 255, 0.5)");
+    drawEdgeStripe("right", top, bottom, 7, polarity === -1 ? "#ff5571" : "rgba(255, 85, 113, 0.5)");
   }
 }
 
@@ -640,6 +757,55 @@ function drawCar(car) {
 
 function drawPlayer() {
   const magnetActive = keys.magnet && charge > 0 && state === "playing";
+  const attachColor = polarity === 1 ? "#66edff" : "#ff5571";
+  const attachGlow = polarity === 1 ? "rgba(102, 237, 255, 0.55)" : "rgba(255, 85, 113, 0.55)";
+
+  if (player.attached && state === "playing") {
+    const now = performance.now();
+    const bounds = roadBoundsAt(player.y);
+    const railX = player.attachedSide === "left" ? bounds.left : bounds.right;
+    const carSideX = player.x + (player.attachedSide === "left" ? -20 : 20);
+
+    ctx.save();
+    ctx.strokeStyle = attachColor;
+    ctx.shadowColor = attachColor;
+    ctx.shadowBlur = 16;
+
+    // Animated magnetic tether arcs connecting car to track rail
+    for (let arc = 0; arc < 3; arc++) {
+      const yOffset = (arc - 1) * 18;
+      const midX = (carSideX + railX) * 0.5;
+      const wave = Math.sin(now * 0.025 + arc * 2.1) * 7;
+      ctx.lineWidth = arc === 1 ? 2.8 : 1.6;
+      ctx.globalAlpha = arc === 1 ? 0.95 : 0.65;
+      ctx.beginPath();
+      ctx.moveTo(carSideX, player.y + yOffset);
+      ctx.quadraticCurveTo(midX, player.y + yOffset + wave, railX, player.y + yOffset);
+      ctx.stroke();
+    }
+
+    // Pulsing magnetic aura around the car
+    const auraPulse = 1 + Math.sin(now * 0.018) * 0.08;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y, 34 * auraPulse, 52 * auraPulse, player.lean, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (player.attachFlash > 0 && state === "playing") {
+    const progress = 1 - player.attachFlash / 0.35;
+    ctx.save();
+    ctx.strokeStyle = attachColor;
+    ctx.globalAlpha = (1 - progress) * 0.85;
+    ctx.lineWidth = 3 * (1 - progress) + 1;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 32 + progress * 46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   if (magnetActive) {
     ctx.save();
     ctx.translate(player.x, player.y);
@@ -875,6 +1041,9 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
   setKey(event.code, true);
+  if ((event.code === "Space" || event.code === "KeyM") && !event.repeat && state === "playing") {
+    togglePolarity();
+  }
   if (event.code === "Escape" && !ui.instructionsOverlay.classList.contains("overlay-hidden")) {
     closeInstructions();
     return;
@@ -902,6 +1071,9 @@ function bindHold(buttonId, keyName) {
   const press = (event) => {
     event.preventDefault();
     keys[keyName] = true;
+    if (keyName === "magnet" && state === "playing") {
+      togglePolarity();
+    }
     button.setPointerCapture(event.pointerId);
   };
   const release = (event) => {
