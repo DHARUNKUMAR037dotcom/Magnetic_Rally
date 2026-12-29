@@ -127,6 +127,26 @@
       </section>
     </div>
 
+    <div id="victoryOverlay" class="overlay overlay-hidden">
+      <section class="panel compact-panel">
+        <p class="eyebrow">STAGE CLEARED</p>
+        <h2 id="victoryTitle">VICTORY</h2>
+        <div class="result-row">
+          <div><span>SCORE</span><strong id="victoryScore">0</strong></div>
+          <div><span>BEST</span><strong id="victoryBest">0</strong></div>
+        </div>
+        <div class="launch-actions">
+          <button id="nextLevelButton" class="primary-button" type="button">
+            <span>NEXT LEVEL</span>
+            <b aria-hidden="true">→</b>
+          </button>
+          <button id="victoryRestartButton" class="secondary-button" type="button">
+            <span>RESTART</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
     <div class="touch-controls" aria-label="Touch controls">
       <button id="leftButton" type="button" aria-label="Steer left">◀</button>
       <button id="magnetButton" type="button" aria-label="Switch magnetic polarity" aria-pressed="true">

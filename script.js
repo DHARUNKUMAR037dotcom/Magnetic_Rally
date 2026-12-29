@@ -24,6 +24,11 @@ const ui = {
   instructionsOverlay: document.getElementById("instructionsOverlay"),
   pauseOverlay: document.getElementById("pauseOverlay"),
   gameOverOverlay: document.getElementById("gameOverOverlay"),
+  victoryOverlay: document.getElementById("victoryOverlay"),
+  victoryTitle: document.getElementById("victoryTitle"),
+  victoryScore: document.getElementById("victoryScore"),
+  victoryBest: document.getElementById("victoryBest"),
+  nextLevelButton: document.getElementById("nextLevelButton"),
   finalDistance: document.getElementById("finalDistance"),
   finalBest: document.getElementById("finalBest")
 };
@@ -277,6 +282,7 @@ function startGame() {
   ui.startOverlay.classList.add("overlay-hidden");
   ui.instructionsOverlay.classList.add("overlay-hidden");
   ui.gameOverOverlay.classList.add("overlay-hidden");
+  ui.victoryOverlay.classList.add("overlay-hidden");
   ui.pauseOverlay.classList.add("overlay-hidden");
   lastTime = performance.now();
   startMusic();
@@ -436,6 +442,45 @@ function damagePlayer(amount, hitX, hitY) {
   }
 }
 
+function winLevel() {
+  if (state !== "playing") return;
+  state = "victory";
+  stopMusic();
+  playSound("levelup");
+  const finalScore = Math.floor(score);
+  if (finalScore > bestDistance) {
+    bestDistance = finalScore;
+    localStorage.setItem("magneticRallyBest", String(bestDistance));
+  }
+  ui.victoryTitle.textContent = level === 1 ? "LEVEL 1 COMPLETE" : "VICTORY!";
+  ui.victoryScore.textContent = `${finalScore}`;
+  ui.victoryBest.textContent = `${Math.floor(bestDistance)}`;
+  ui.nextLevelButton.style.display = level === 1 ? "inline-flex" : "none";
+  ui.victoryOverlay.classList.remove("overlay-hidden");
+}
+
+function startNextLevel() {
+  level = 2;
+  level2Timer = 45;
+  levelBannerTimer = 2.6;
+  traffic = [];
+  obstacles = [];
+  pickups = [];
+  particles = [];
+  polarityWaves = [];
+  player.x = W / 2;
+  player.vx = 0;
+  player.lean = 0;
+  player.invulnerable = 0;
+  player.hitFlash = 0;
+  player.stability = 100;
+  charge = 100;
+  ui.victoryOverlay.classList.add("overlay-hidden");
+  state = "playing";
+  lastTime = performance.now();
+  startMusic();
+}
+
 function endGame() {
   if (state !== "playing") return;
   state = "gameover";
@@ -549,15 +594,13 @@ function update(dt) {
   distance += distDelta;
   score += distDelta * 3;
   if (level === 1 && distance >= 250) {
-    level = 2;
-    levelBannerTimer = 2.6;
-    level2Timer = 45;
-    playSound("levelup");
+    winLevel();
+    return;
   }
   if (level === 2) {
     level2Timer = Math.max(0, level2Timer - dt);
     if (level2Timer <= 0) {
-      endGame();
+      winLevel();
       return;
     }
   }
@@ -1760,6 +1803,8 @@ document.getElementById("instructionsButton").addEventListener("click", () => {
 document.getElementById("closeInstructionsButton").addEventListener("click", closeInstructions);
 document.getElementById("instructionsStartButton").addEventListener("click", startGame);
 document.getElementById("restartButton").addEventListener("click", startGame);
+document.getElementById("nextLevelButton").addEventListener("click", startNextLevel);
+document.getElementById("victoryRestartButton").addEventListener("click", startGame);
 document.getElementById("pauseButton").addEventListener("click", () => {
   if (state === "playing") pauseGame();
   else if (state === "paused") resumeGame();
