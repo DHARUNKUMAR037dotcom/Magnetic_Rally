@@ -6,8 +6,8 @@ const ctx = canvas.getContext("2d");
 const W = 480;
 const H = 720;
 const roadTop = 88;
-const roadLeft = 54;
-const roadRight = 426;
+const laneDividers = [1 / 3, 2 / 3];
+const magneticZoneSpacing = 590;
 
 const ui = {
   distance: document.getElementById("distanceValue"),
@@ -66,6 +66,102 @@ function roadBoundsAt(y) {
   const width = roadWidthAt(y);
   const center = roadCenterAt(y);
   return { left: center - width / 2, right: center + width / 2 };
+}
+
+function traceTrackShape(top, bottom, expansion = 0) {
+  const steps = Math.max(2, Math.ceil((bottom - top) / 12));
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const y = top + (bottom - top) * i / steps;
+    const bounds = roadBoundsAt(y);
+    const x = bounds.left - expansion;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  for (let i = steps; i >= 0; i--) {
+    const y = top + (bottom - top) * i / steps;
+    ctx.lineTo(roadBoundsAt(y).right + expansion, y);
+  }
+  ctx.closePath();
+}
+
+function fillTrackArea(top, bottom, expansion, color) {
+  if (bottom <= top) return;
+  traceTrackShape(top, bottom, expansion);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawEdgeStripe(side, top, bottom, width, color) {
+  if (bottom <= top) return;
+  const first = roadBoundsAt(top);
+  const last = roadBoundsAt(bottom);
+  const leftSide = side === "left";
+  const x1 = leftSide ? first.left - width : first.right;
+  const x2 = leftSide ? first.left : first.right + width;
+  const x3 = leftSide ? last.left : last.right + width;
+  const x4 = leftSide ? last.left - width : last.right;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x1, top);
+  ctx.lineTo(x2, top);
+  ctx.lineTo(x3, bottom);
+  ctx.lineTo(x4, bottom);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawTree(x, y, scale, flip = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(flip ? -scale : scale, scale);
+
+  ctx.fillStyle = "rgba(4, 12, 19, 0.32)";
+  ctx.beginPath();
+  ctx.ellipse(4, 2, 15, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#392f37";
+  ctx.fillRect(-2, -11, 4, 15);
+
+  ctx.fillStyle = "#123c3b";
+  ctx.beginPath();
+  ctx.moveTo(0, -39);
+  ctx.lineTo(-14, -12);
+  ctx.lineTo(14, -12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#17604f";
+  ctx.beginPath();
+  ctx.moveTo(0, -31);
+  ctx.lineTo(-12, -6);
+  ctx.lineTo(12, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#2ba985";
+  ctx.beginPath();
+  ctx.moveTo(0, -22);
+  ctx.lineTo(-9, 0);
+  ctx.lineTo(9, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRoadsidePost(side, y, scale, accent) {
+  const bounds = roadBoundsAt(y);
+  const offset = 19 + scale * 15;
+  const x = side === "left" ? bounds.left - offset : bounds.right + offset;
+  const postHeight = 17 + scale * 18;
+
+  ctx.save();
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 8 * scale;
+  ctx.fillStyle = "#192333";
+  ctx.fillRect(x - 2, y - postHeight, 4, postHeight);
+  ctx.fillStyle = accent;
+  ctx.fillRect(x - 4, y - postHeight, 8, 4 + scale * 2);
+  ctx.restore();
 }
 
 function resetGame() {
@@ -275,92 +371,192 @@ function update(dt) {
 }
 
 function drawBackground() {
-  ctx.fillStyle = "#17202c";
+  const terrain = ctx.createLinearGradient(0, roadTop, 0, H);
+  terrain.addColorStop(0, "#184b45");
+  terrain.addColorStop(0.45, "#123b36");
+  terrain.addColorStop(1, "#0b292c");
+  ctx.fillStyle = terrain;
   ctx.fillRect(0, 0, W, H);
 
-  ctx.fillStyle = "#1d5c3d";
-  ctx.fillRect(0, 0, W, H);
+  const sky = ctx.createLinearGradient(0, 0, 0, roadTop + 12);
+  sky.addColorStop(0, "#101c35");
+  sky.addColorStop(0.72, "#1c4560");
+  sky.addColorStop(1, "#55c7c0");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, roadTop + 8);
 
-  ctx.fillStyle = "#174932";
-  for (let y = -60 + (roadOffset * 0.15) % 80; y < H + 80; y += 80) {
-    ctx.fillRect(0, y, W, 36);
-  }
-
-  ctx.fillStyle = "#b8c2c3";
+  const hills = ctx.createLinearGradient(0, 34, 0, roadTop);
+  hills.addColorStop(0, "#1b3949");
+  hills.addColorStop(1, "#1d6259");
+  ctx.fillStyle = hills;
   ctx.beginPath();
   ctx.moveTo(0, roadTop);
-  ctx.lineTo(W, roadTop);
-  ctx.lineTo(W, H);
-  ctx.lineTo(0, H);
+  ctx.lineTo(0, 66);
+  ctx.lineTo(42, 51);
+  ctx.lineTo(75, 63);
+  ctx.lineTo(120, 38);
+  ctx.lineTo(169, 68);
+  ctx.lineTo(205, 55);
+  ctx.lineTo(242, roadTop);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "#9ba7a8";
-  ctx.fillRect(0, roadTop, W, 3);
+  ctx.fillStyle = "#1a504c";
+  ctx.beginPath();
+  ctx.moveTo(W, roadTop);
+  ctx.lineTo(W, 48);
+  ctx.lineTo(438, 62);
+  ctx.lineTo(404, 39);
+  ctx.lineTo(360, 65);
+  ctx.lineTo(326, 50);
+  ctx.lineTo(286, 70);
+  ctx.lineTo(248, roadTop);
+  ctx.closePath();
+  ctx.fill();
 
-  ctx.fillStyle = "#6f7d7f";
-  for (let y = roadTop - ((roadOffset * 0.8) % 100); y < H; y += 100) {
-    ctx.fillRect(0, y, roadLeft, 8);
-    ctx.fillRect(roadRight, y, W - roadRight, 8);
+  const horizonGlow = ctx.createRadialGradient(W / 2, roadTop, 2, W / 2, roadTop, 145);
+  horizonGlow.addColorStop(0, "rgba(151, 255, 242, 0.28)");
+  horizonGlow.addColorStop(1, "rgba(74, 199, 193, 0)");
+  ctx.fillStyle = horizonGlow;
+  ctx.fillRect(0, 0, W, roadTop + 42);
+
+  for (let y = roadTop - (roadOffset * 0.42) % 126; y < H; y += 126) {
+    if (y < roadTop) continue;
+    const perspective = (y - roadTop) / (H - roadTop);
+    const bounds = roadBoundsAt(y);
+    const scale = 0.38 + perspective * 0.9;
+    drawTree(bounds.left - 19 - perspective * 17, y + 3, scale);
+    drawTree(bounds.right + 19 + perspective * 17, y + 3, scale, true);
   }
 
-  ctx.fillStyle = "#cbd3d4";
-  ctx.fillRect(roadLeft - 8, roadTop, 8, H - roadTop);
-  ctx.fillRect(roadRight, roadTop, 8, H - roadTop);
+  let postIndex = 0;
+  for (let y = roadTop - (roadOffset * 0.72) % 128; y < H; y += 128) {
+    if (y < roadTop) continue;
+    const perspective = clamp((y - roadTop) / (H - roadTop), 0, 1);
+    const accent = postIndex % 2 === 0 ? "#66edff" : "#ff5571";
+    drawRoadsidePost("left", y, 0.45 + perspective * 0.8, accent);
+    drawRoadsidePost("right", y, 0.45 + perspective * 0.8, accent);
+    postIndex++;
+  }
+}
 
-  ctx.fillStyle = "#eef4f4";
-  for (let y = roadTop - ((roadOffset * 0.95) % 90); y < H; y += 90) {
-    const left = roadLeft + 2;
-    const right = roadRight - 10;
-    ctx.fillRect(left, y, 5, 38);
-    ctx.fillRect(right, y, 5, 38);
+function drawMagneticSections() {
+  const offset = roadOffset % magneticZoneSpacing;
+  for (let y = roadTop - offset; y < H; y += magneticZoneSpacing) {
+    const top = Math.max(roadTop, y);
+    const bottom = Math.min(H, y + 88);
+    if (bottom <= top) continue;
+
+    ctx.save();
+    traceTrackShape(top, bottom);
+    ctx.clip();
+
+    const field = ctx.createLinearGradient(0, top, 0, bottom);
+    field.addColorStop(0, "rgba(41, 195, 255, 0.2)");
+    field.addColorStop(0.5, "rgba(37, 120, 255, 0.11)");
+    field.addColorStop(1, "rgba(255, 65, 113, 0.18)");
+    ctx.fillStyle = field;
+    ctx.fillRect(0, top, W, bottom - top);
+
+    ctx.strokeStyle = "rgba(112, 239, 255, 0.44)";
+    ctx.lineWidth = 1;
+    for (let stripeY = top + 8; stripeY < bottom; stripeY += 13) {
+    ctx.beginPath();
+    ctx.moveTo(roadBoundsAt(stripeY).left, stripeY);
+    ctx.lineTo(roadBoundsAt(stripeY).right, stripeY);
+    ctx.stroke();
+    }
+
+    const centerY = (top + bottom) / 2;
+    const bounds = roadBoundsAt(centerY);
+    const laneWidth = (bounds.right - bounds.left) / 3;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${8 + clamp((centerY - roadTop) / (H - roadTop), 0, 1) * 5}px Segoe UI`;
+    ctx.fillStyle = "rgba(224, 252, 255, 0.85)";
+    ctx.shadowColor = "#46dfff";
+    ctx.shadowBlur = 10;
+    ctx.fillText("N", bounds.left + laneWidth * 0.5, centerY);
+    ctx.fillStyle = "rgba(255, 220, 229, 0.85)";
+    ctx.shadowColor = "#ff5571";
+    ctx.fillText("S", bounds.left + laneWidth * 2.5, centerY);
+    ctx.restore();
+
+    fillTrackArea(top, Math.min(top + 3, bottom), 0, "#66edff");
+    fillTrackArea(Math.max(bottom - 3, top), bottom, 0, "#ff5571");
   }
 }
 
 function drawRoad() {
-  ctx.save();
+  const asphalt = ctx.createLinearGradient(0, roadTop, W, H);
+  asphalt.addColorStop(0, "#293340");
+  asphalt.addColorStop(0.48, "#202936");
+  asphalt.addColorStop(1, "#151d29");
 
-  ctx.beginPath();
-  ctx.moveTo(roadLeft, roadTop);
-  ctx.lineTo(roadRight, roadTop);
-  ctx.lineTo(roadBoundsAt(H).right, H);
-  ctx.lineTo(roadBoundsAt(H).left, H);
-  ctx.closePath();
+  fillTrackArea(roadTop, H, 16, "#101a20");
+  fillTrackArea(roadTop, H, 11, "#63717a");
+  fillTrackArea(roadTop, H, 0, asphalt);
+
+  ctx.save();
+  traceTrackShape(roadTop, H);
   ctx.clip();
 
-  ctx.fillStyle = "#252b32";
-  ctx.fillRect(0, roadTop, W, H - roadTop);
-
-  for (let y = roadTop - ((roadOffset) % 110); y < H + 110; y += 110) {
-    ctx.fillStyle = "rgba(255,255,255,0.025)";
-    ctx.fillRect(0, y, W, 54);
+  for (let y = roadTop - roadOffset % 116; y < H; y += 116) {
+    const top = Math.max(roadTop, y);
+    const bottom = Math.min(H, y + 44);
+    fillTrackArea(top, bottom, 0, "rgba(255, 255, 255, 0.025)");
   }
 
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  for (let y = roadTop - ((roadOffset * 1.1) % 180); y < H; y += 180) {
-    const b1 = roadBoundsAt(y);
-    const b2 = roadBoundsAt(y + 70);
+  drawMagneticSections();
+
+  const dashPeriod = 96;
+  for (let y = roadTop - (roadOffset * 0.95) % dashPeriod; y < H; y += dashPeriod) {
+    const top = Math.max(roadTop, y);
+    const bottom = Math.min(H, y + 42);
+    if (bottom <= top) continue;
+
+    for (const divider of laneDividers) {
+    const first = roadBoundsAt(top);
+    const last = roadBoundsAt(bottom);
+    const firstX = first.left + (first.right - first.left) * divider;
+    const lastX = last.left + (last.right - last.left) * divider;
+    const width = 2 + clamp((top - roadTop) / (H - roadTop), 0, 1) * 2.5;
+    ctx.fillStyle = "rgba(232, 247, 255, 0.78)";
     ctx.beginPath();
-    ctx.moveTo(roadCenterAt(y) - 2, y);
-    ctx.lineTo(roadCenterAt(y) + 2, y);
-    ctx.lineTo(roadCenterAt(y + 70) + 2, y + 70);
-    ctx.lineTo(roadCenterAt(y + 70) - 2, y + 70);
+    ctx.moveTo(firstX - width, top);
+    ctx.lineTo(firstX + width, top);
+    ctx.lineTo(lastX + width, bottom);
+    ctx.lineTo(lastX - width, bottom);
     ctx.closePath();
     ctx.fill();
-
-    ctx.globalAlpha = 0.35;
-    ctx.fillRect(b1.left + 18, y, 3, 70);
-    ctx.fillRect(b2.right - 21, y, 3, 70);
-    ctx.globalAlpha = 1;
+    }
   }
   ctx.restore();
 
-  ctx.fillStyle = "#eef4f4";
-  for (let y = roadTop - ((roadOffset * 0.95) % 90); y < H; y += 90) {
-    const left = roadBoundsAt(y).left - 6;
-    const right = roadBoundsAt(y).right - 2;
-    ctx.fillRect(left, y, 5, 38);
-    ctx.fillRect(right, y, 5, 38);
+  const curbWidth = 7;
+  for (let y = roadTop - roadOffset % 62; y < H; y += 62) {
+    const top = Math.max(roadTop, y);
+    const bottom = Math.min(H, y + 31);
+    if (bottom <= top) continue;
+    const color = Math.floor((y + roadOffset) / 62) % 2 === 0 ? "#e8f2f4" : "#ff4968";
+    drawEdgeStripe("left", top, bottom, curbWidth, color);
+    drawEdgeStripe("right", top, bottom, curbWidth, color);
+  }
+
+  for (const side of ["left", "right"]) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(222, 247, 255, 0.86)";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#54e8ff";
+    ctx.shadowBlur = 7;
+    ctx.beginPath();
+    for (let y = roadTop; y <= H; y += 8) {
+    const x = roadBoundsAt(y)[side];
+    if (y === roadTop) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
