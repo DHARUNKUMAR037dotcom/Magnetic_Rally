@@ -15,6 +15,8 @@ const ui = {
   best: document.getElementById("bestValue"),
   charge: document.getElementById("chargeValue"),
   polarity: document.getElementById("polarityValue"),
+  level: document.getElementById("levelValue"),
+  timer: document.getElementById("timerValue"),
   magnetButton: document.getElementById("magnetButton"),
   magnetPole: document.getElementById("magnetPole"),
   magnetSign: document.getElementById("magnetSign"),
@@ -263,7 +265,9 @@ function resetGame() {
   player.stability = 100;
   player.mismatchWarning = false;
   updatePolarityUI();
-  ui.best.textContent = `${Math.floor(bestDistance)} m`;
+  ui.best.textContent = `${Math.floor(bestDistance)}`;
+  ui.level.textContent = "LVL 1";
+  ui.timer.textContent = "--";
 }
 
 function startGame() {
@@ -358,13 +362,13 @@ function endGame() {
   if (state !== "playing") return;
   state = "gameover";
   shake = 16;
-  const finalDistance = Math.floor(distance);
-  if (finalDistance > bestDistance) {
-    bestDistance = finalDistance;
+  const finalScore = Math.floor(score);
+  if (finalScore > bestDistance) {
+    bestDistance = finalScore;
     localStorage.setItem("magneticRallyBest", String(bestDistance));
   }
-  ui.finalDistance.textContent = `${finalDistance} m`;
-  ui.finalBest.textContent = `${Math.floor(bestDistance)} m`;
+  ui.finalDistance.textContent = `${finalScore}`;
+  ui.finalBest.textContent = `${Math.floor(bestDistance)}`;
   ui.gameOverOverlay.classList.remove("overlay-hidden");
   burst(player.x, player.y, "#ffb12b", 28);
 }
@@ -848,8 +852,10 @@ function update(dt) {
     if (p.life <= 0) particles.splice(i, 1);
   }
 
-  ui.distance.textContent = `${Math.floor(distance)} m`;
+  ui.distance.textContent = `${Math.floor(score)}`;
   ui.charge.textContent = `${Math.floor(charge)}%`;
+  ui.level.textContent = `LVL ${level}`;
+  ui.timer.textContent = level === 2 ? `${level2Timer.toFixed(1)}s` : "--";
 }
 
 function drawBackground() {
@@ -1542,46 +1548,6 @@ function drawObstacles() {
 function drawLevelGuide() {
   if (state !== "playing") return;
 
-  ctx.save();
-  ctx.fillStyle = "rgba(8, 12, 22, 0.82)";
-  ctx.strokeStyle = "rgba(102, 237, 255, 0.45)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(14, 96, 126, 28, 8);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#e6fbff";
-  ctx.font = "800 12px Segoe UI";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(`SCORE: ${Math.floor(score)}`, 77, 110);
-  ctx.restore();
-
-  if (level === 2) {
-    const urgent = level2Timer <= 10;
-    const critical = level2Timer <= 5;
-    const pulse = critical ? 0.65 + Math.sin(performance.now() * 0.02) * 0.35 : 1;
-    ctx.save();
-    ctx.fillStyle = "rgba(8, 12, 22, 0.85)";
-    ctx.strokeStyle = critical
-      ? `rgba(255, 49, 88, ${pulse})`
-      : urgent
-        ? "rgba(255, 179, 71, 0.85)"
-        : "rgba(102, 237, 255, 0.7)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(W / 2 - 74, 96, 148, 30, 8);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = critical ? "#ff5571" : urgent ? "#ffd27d" : "#e6fbff";
-    ctx.font = "900 13px Segoe UI";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`TIME: ${level2Timer.toFixed(1)}s`, W / 2, 111);
-    ctx.restore();
-  }
-
   let text = "";
   if (level === 1) {
     if (distance < 55) text = "LEVEL 1: TRAINING · STEER WITH ← / → OR A / D";
@@ -1593,7 +1559,7 @@ function drawLevelGuide() {
   }
   if (!text) return;
 
-  const bannerY = level === 2 ? 134 : 96;
+  const bannerY = 96;
   ctx.save();
   ctx.fillStyle = "rgba(8, 12, 22, 0.78)";
   ctx.strokeStyle = level === 1 ? "rgba(102, 237, 255, 0.55)" : "rgba(255, 179, 71, 0.7)";
