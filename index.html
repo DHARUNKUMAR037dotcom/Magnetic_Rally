@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#090d18">
+  <title>Magnetic Rally</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell" aria-label="Magnetic Rally racing game">
+    <canvas id="gameCanvas" width="480" height="720" aria-label="Magnetic Rally game area"></canvas>
+
+    <div class="hud" id="hud" aria-live="polite">
+      <div class="hud-card">
+        <span class="hud-label">DISTANCE</span>
+        <strong id="distanceValue">0 m</strong>
+      </div>
+      <div class="hud-card hud-center">
+        <span class="hud-label">BEST</span>
+        <strong id="bestValue">0 m</strong>
+      </div>
+      <div class="hud-card hud-right">
+        <span class="hud-label">CHARGE</span>
+        <strong id="chargeValue">100%</strong>
+      </div>
+    </div>
+
+    <button id="pauseButton" class="pause-button" type="button" aria-label="Pause game">II</button>
+
+    <div id="startOverlay" class="overlay">
+      <section class="panel">
+        <div class="logo-mark" aria-hidden="true">
+          <span class="magnet-n">N</span>
+          <span class="magnet-s">S</span>
+        </div>
+        <p class="eyebrow">CHAMPIONSHIP SERIES</p>
+        <h1>MAGNETIC<br><span>RALLY</span></h1>
+        <p class="tagline">Harness the pull. Master the road.</p>
+        <button id="startButton" class="primary-button" type="button">
+          <span>START RACE</span>
+          <b>ENTER</b>
+        </button>
+        <div class="controls">
+          <span><kbd>←</kbd><kbd>→</kbd> STEER</span>
+          <span><kbd>SPACE</kbd> MAGNET</span>
+        </div>
+      </section>
+    </div>
+
+    <div id="pauseOverlay" class="overlay overlay-hidden">
+      <section class="panel compact-panel">
+        <p class="eyebrow">RACE CONTROL</p>
+        <h2>PAUSED</h2>
+        <button id="resumeButton" class="primary-button" type="button">
+          <span>RESUME</span>
+        </button>
+      </section>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay overlay-hidden">
+      <section class="panel compact-panel">
+        <p class="eyebrow">RACE COMPLETE</p>
+        <h2>CRASHED</h2>
+        <div class="result-row">
+          <div><span>DISTANCE</span><strong id="finalDistance">0 m</strong></div>
+          <div><span>BEST</span><strong id="finalBest">0 m</strong></div>
+        </div>
+        <button id="restartButton" class="primary-button" type="button">
+          <span>RACE AGAIN</span>
+          <b>ENTER</b>
+        </button>
+      </section>
+    </div>
+
+    <div class="touch-controls" aria-label="Touch controls">
+      <button id="leftButton" type="button" aria-label="Steer left">◀</button>
+      <button id="magnetButton" type="button" aria-label="Activate magnet">N<br><span>S</span></button>
+      <button id="rightButton" type="button" aria-label="Steer right">▶</button>
+    </div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
