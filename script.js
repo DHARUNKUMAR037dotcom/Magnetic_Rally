@@ -30,6 +30,8 @@ const keys = { left: false, right: false, magnet: false };
 let state = "menu";
 let lastTime = 0;
 let distance = 0;
+let level = 1;
+let levelBannerTimer = 0;
 let speed = 260;
 let charge = 100;
 let polarity = 1;
@@ -225,6 +227,8 @@ function togglePolarity() {
 
 function resetGame() {
   distance = 0;
+  level = 1;
+  levelBannerTimer = 2.5;
   speed = 260;
   charge = 100;
   polarity = 1;
@@ -384,7 +388,7 @@ function spawnPickup() {
 }
 
 function spawnObstacle() {
-  const types = ["barrier", "rock", "movingBlock", "magneticHazard"];
+  const types = level === 1 ? ["barrier", "rock"] : ["barrier", "rock", "movingBlock", "magneticHazard"];
   const type = types[Math.floor(Math.random() * types.length)];
   const bounds = roadBoundsAt(roadTop);
   const margin = 34;
@@ -446,8 +450,14 @@ function rectsOverlap(a, b) {
 function update(dt) {
   if (state !== "playing") return;
 
-  speed = clamp(speed + dt * 3.5, 260, 520);
+  const maxSpeed = level === 1 ? 310 : 520;
+  speed = clamp(speed + dt * (level === 1 ? 1.8 : 3.5), 260, maxSpeed);
   distance += speed * dt * 0.035;
+  if (level === 1 && distance >= 250) {
+    level = 2;
+    levelBannerTimer = 2.6;
+  }
+  levelBannerTimer = Math.max(0, levelBannerTimer - dt);
   roadOffset += speed * dt;
   shake = Math.max(0, shake - dt * 30);
   player.invulnerable = Math.max(0, player.invulnerable - dt);
@@ -652,19 +662,23 @@ function update(dt) {
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnTraffic();
-    spawnTimer = clamp(1.15 - distance / 4000, 0.48, 1.15) * (0.75 + Math.random() * 0.5);
+    spawnTimer = level === 1
+      ? 2.2 + Math.random() * 0.8
+      : clamp(1.15 - distance / 4000, 0.48, 1.15) * (0.75 + Math.random() * 0.5);
   }
 
   pickupTimer -= dt;
   if (pickupTimer <= 0) {
     spawnPickup();
-    pickupTimer = 5 + Math.random() * 4;
+    pickupTimer = level === 1 ? 2.8 + Math.random() * 1.2 : 5 + Math.random() * 4;
   }
 
   obstacleTimer -= dt;
   if (obstacleTimer <= 0) {
     spawnObstacle();
-    obstacleTimer = clamp(1.8 - distance / 5000, 0.75, 1.8) * (0.8 + Math.random() * 0.45);
+    obstacleTimer = level === 1
+      ? 2.6 + Math.random() * 0.9
+      : clamp(1.8 - distance / 5000, 0.75, 1.8) * (0.8 + Math.random() * 0.45);
   }
 
   const playerHitbox = {
@@ -1478,6 +1492,36 @@ function drawObstacles() {
   }
 }
 
+function drawLevelGuide() {
+  if (state !== "playing") return;
+  let text = "";
+  if (level === 1) {
+    if (distance < 55) text = "LEVEL 1: TRAINING · STEER WITH ← / → OR A / D";
+    else if (distance < 120) text = "PRESS SPACE TO SWITCH POLARITY (N+ / S-)";
+    else if (distance < 185) text = "MATCH POLARITY TO ATTACH TO SIDE MAGNETIC RAILS";
+    else text = "COLLECT ENERGY ORBS & DODGE SIMPLE OBSTACLES";
+  } else if (levelBannerTimer > 0) {
+    text = "LEVEL 2 · FULL RACE — WATCH FOR MOVING & MAGNETIC HAZARDS";
+  }
+  if (!text) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 12, 22, 0.78)";
+  ctx.strokeStyle = level === 1 ? "rgba(102, 237, 255, 0.55)" : "rgba(255, 179, 71, 0.7)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(24, 96, W - 48, 30, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = level === 1 ? "#e6fbff" : "#ffd27d";
+  ctx.font = "700 11px Segoe UI";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, W / 2, 111);
+  ctx.restore();
+}
+
 function render() {
   ctx.save();
   if (shake > 0) {
@@ -1492,6 +1536,7 @@ function render() {
   for (const car of traffic) drawCar(car);
   drawPlayer();
   drawParticles();
+  drawLevelGuide();
 
   ctx.restore();
 }
