@@ -75,11 +75,15 @@ function clamp(value, min, max) {
 
 function roadWidthAt(y) {
   const t = clamp((y - roadTop) / (H - roadTop), 0, 1);
-  return 210 + t * 164;
+  const shift = level >= 2 ? Math.sin((roadOffset + y) * 0.007) * 18 * t : 0;
+  return 210 + t * 164 - shift;
 }
 
 function roadCenterAt(y) {
   const t = clamp((y - roadTop) / (H - roadTop), 0, 1);
+  if (level >= 2) {
+    return W / 2 + (Math.sin((roadOffset + y) * 0.009) * 30 + Math.sin((roadOffset + y) * 0.0035) * 14) * t;
+  }
   return W / 2 + Math.sin((roadOffset + y) * 0.006) * 18 * t;
 }
 
@@ -591,9 +595,11 @@ function update(dt) {
   }
 
   const zonePhase = ((player.y - roadTop + roadOffset) % magneticZoneSpacing + magneticZoneSpacing) % magneticZoneSpacing;
+  const zoneIndex = Math.floor((player.y - roadTop + roadOffset) / magneticZoneSpacing);
+  const leftIsPositive = !(level >= 2 && Math.abs(zoneIndex) % 2 === 1);
   const inMagneticZone = zonePhase <= magneticZoneHeight;
   if (inMagneticZone) {
-    const matchingSide = polarity === 1 ? "left" : "right";
+    const matchingSide = (polarity === 1) === leftIsPositive ? "left" : "right";
     const wrongSide = matchingSide === "left" ? "right" : "left";
     const padWidth = (trackRight - trackLeft) * 0.28;
     const onLeftPad = player.x <= trackLeft + padWidth + 10;
@@ -676,9 +682,12 @@ function update(dt) {
   obstacleTimer -= dt;
   if (obstacleTimer <= 0) {
     spawnObstacle();
+    if (level >= 2 && Math.random() < 0.35) {
+      spawnObstacle();
+    }
     obstacleTimer = level === 1
       ? 2.6 + Math.random() * 0.9
-      : clamp(1.8 - distance / 5000, 0.75, 1.8) * (0.8 + Math.random() * 0.45);
+      : clamp(1.35 - distance / 4500, 0.55, 1.35) * (0.8 + Math.random() * 0.4);
   }
 
   const playerHitbox = {
@@ -898,11 +907,20 @@ function drawMagneticSections() {
     const bottom = Math.min(H, y + magneticZoneHeight);
     if (bottom <= top) continue;
 
+    const zoneIndex = Math.round((y - roadTop + roadOffset) / magneticZoneSpacing);
+    const leftIsPositive = !(level >= 2 && Math.abs(zoneIndex) % 2 === 1);
+    const leftColor = leftIsPositive ? "rgba(41, 195, 255, 0.34)" : "rgba(255, 65, 113, 0.34)";
+    const leftMid = leftIsPositive ? "rgba(57, 223, 255, 0.22)" : "rgba(255, 49, 88, 0.22)";
+    const rightColor = leftIsPositive ? "rgba(255, 65, 113, 0.34)" : "rgba(41, 195, 255, 0.34)";
+    const rightMid = leftIsPositive ? "rgba(255, 49, 88, 0.22)" : "rgba(57, 223, 255, 0.22)";
+    const leftStripe = leftIsPositive ? "rgba(112, 239, 255, 0.65)" : "rgba(255, 110, 145, 0.65)";
+    const rightStripe = leftIsPositive ? "rgba(255, 110, 145, 0.65)" : "rgba(112, 239, 255, 0.65)";
+
     ctx.save();
     traceTrackShape(top, bottom);
     ctx.clip();
 
-    // Left-side magnetic track section (N / +)
+    // Left-side magnetic track section
     const steps = Math.max(2, Math.ceil((bottom - top) / 12));
     ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
@@ -919,13 +937,13 @@ function drawMagneticSections() {
     }
     ctx.closePath();
     const leftGrad = ctx.createLinearGradient(0, top, 0, bottom);
-    leftGrad.addColorStop(0, "rgba(41, 195, 255, 0.34)");
-    leftGrad.addColorStop(0.5, "rgba(57, 223, 255, 0.22)");
-    leftGrad.addColorStop(1, "rgba(41, 195, 255, 0.34)");
+    leftGrad.addColorStop(0, leftColor);
+    leftGrad.addColorStop(0.5, leftMid);
+    leftGrad.addColorStop(1, leftColor);
     ctx.fillStyle = leftGrad;
     ctx.fill();
 
-    // Right-side magnetic track section (S / -)
+    // Right-side magnetic track section
     ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
       const sy = top + (bottom - top) * i / steps;
@@ -941,9 +959,9 @@ function drawMagneticSections() {
     }
     ctx.closePath();
     const rightGrad = ctx.createLinearGradient(0, top, 0, bottom);
-    rightGrad.addColorStop(0, "rgba(255, 65, 113, 0.34)");
-    rightGrad.addColorStop(0.5, "rgba(255, 49, 88, 0.22)");
-    rightGrad.addColorStop(1, "rgba(255, 65, 113, 0.34)");
+    rightGrad.addColorStop(0, rightColor);
+    rightGrad.addColorStop(0.5, rightMid);
+    rightGrad.addColorStop(1, rightColor);
     ctx.fillStyle = rightGrad;
     ctx.fill();
 
@@ -952,13 +970,13 @@ function drawMagneticSections() {
     for (let stripeY = top + 8; stripeY < bottom; stripeY += 13) {
       const b = roadBoundsAt(stripeY);
       const padW = (b.right - b.left) * 0.28;
-      ctx.strokeStyle = "rgba(112, 239, 255, 0.65)";
+      ctx.strokeStyle = leftStripe;
       ctx.beginPath();
       ctx.moveTo(b.left, stripeY);
       ctx.lineTo(b.left + padW, stripeY);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(255, 110, 145, 0.65)";
+      ctx.strokeStyle = rightStripe;
       ctx.beginPath();
       ctx.moveTo(b.right - padW, stripeY);
       ctx.lineTo(b.right, stripeY);
@@ -971,18 +989,25 @@ function drawMagneticSections() {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `900 ${9 + clamp((centerY - roadTop) / (H - roadTop), 0, 1) * 5}px Segoe UI`;
-    ctx.fillStyle = "rgba(224, 252, 255, 0.95)";
-    ctx.shadowColor = "#46dfff";
+    ctx.fillStyle = leftIsPositive ? "rgba(224, 252, 255, 0.95)" : "rgba(255, 220, 229, 0.95)";
+    ctx.shadowColor = leftIsPositive ? "#46dfff" : "#ff5571";
     ctx.shadowBlur = 12;
-    ctx.fillText("N+", bounds.left + padW * 0.5, centerY);
-    ctx.fillStyle = "rgba(255, 220, 229, 0.95)";
-    ctx.shadowColor = "#ff5571";
-    ctx.fillText("S-", bounds.right - padW * 0.5, centerY);
+    ctx.fillText(leftIsPositive ? "N+" : "S-", bounds.left + padW * 0.5, centerY);
+    ctx.fillStyle = leftIsPositive ? "rgba(255, 220, 229, 0.95)" : "rgba(224, 252, 255, 0.95)";
+    ctx.shadowColor = leftIsPositive ? "#ff5571" : "#46dfff";
+    ctx.fillText(leftIsPositive ? "S-" : "N+", bounds.right - padW * 0.5, centerY);
     ctx.restore();
 
     // Glowing magnetic rails along both road edges
-    drawEdgeStripe("left", top, bottom, 7, polarity === 1 ? "#66edff" : "rgba(102, 237, 255, 0.5)");
-    drawEdgeStripe("right", top, bottom, 7, polarity === -1 ? "#ff5571" : "rgba(255, 85, 113, 0.5)");
+    const leftMatch = (polarity === 1) === leftIsPositive;
+    const leftRail = leftIsPositive
+      ? (leftMatch ? "#66edff" : "rgba(102, 237, 255, 0.5)")
+      : (leftMatch ? "#ff5571" : "rgba(255, 85, 113, 0.5)");
+    const rightRail = leftIsPositive
+      ? (!leftMatch ? "#ff5571" : "rgba(255, 85, 113, 0.5)")
+      : (!leftMatch ? "#66edff" : "rgba(102, 237, 255, 0.5)");
+    drawEdgeStripe("left", top, bottom, 7, leftRail);
+    drawEdgeStripe("right", top, bottom, 7, rightRail);
   }
 }
 
