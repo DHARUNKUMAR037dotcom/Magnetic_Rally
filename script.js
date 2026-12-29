@@ -977,6 +977,9 @@ function update(dt) {
     p.life -= dt;
     if (p.life <= 0) particles.splice(i, 1);
   }
+  if (particles.length > 160) {
+    particles.splice(0, particles.length - 160);
+  }
 
   ui.distance.textContent = `${Math.floor(score)}`;
   ui.charge.textContent = `${Math.floor(charge)}%`;
