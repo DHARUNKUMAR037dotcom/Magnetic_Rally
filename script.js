@@ -197,9 +197,11 @@ function polarityColor(alpha = 1) {
 }
 
 function togglePolarity() {
+  if (state === "playing" && charge <= 0) return;
   polarity = -polarity;
   updatePolarityUI();
   if (state === "playing") {
+    charge = Math.max(0, charge - 6);
     const color = polarity === 1 ? "#66edff" : "#ff5571";
     burst(player.x, player.y, color, 12);
     for (let i = 0; i < 3; i++) {
@@ -491,7 +493,7 @@ function update(dt) {
           player.attachFlash = 0.35;
           burst(player.x, player.y, polarity === 1 ? "#66edff" : "#ff5571", 16);
         }
-        charge = Math.min(100, charge + dt * 18);
+        charge = Math.max(0, charge - dt * 8);
         player.stability = Math.min(100, player.stability + dt * 20);
         if (Math.random() < dt * 18) {
           const edgeX = matchingSide === "left" ? trackLeft : trackRight;
