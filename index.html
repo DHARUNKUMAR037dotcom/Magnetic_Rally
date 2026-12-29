@@ -24,6 +24,10 @@
         <span class="hud-label">CHARGE</span>
         <strong id="chargeValue">100%</strong>
       </div>
+      <div class="hud-card hud-polarity">
+        <span class="hud-label">POLARITY</span>
+        <strong id="polarityValue" class="polarity-value">+ POSITIVE</strong>
+      </div>
     </div>
 
     <button id="pauseButton" class="pause-button" type="button" aria-label="Pause game">II</button>
@@ -56,7 +60,7 @@
         </div>
         <div class="controls">
           <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> STEER</span>
-          <span><kbd>SPACE</kbd> MAGNET</span>
+          <span><kbd>SPACE</kbd> POLARITY</span>
         </div>
         <p class="menu-caption">DODGE TRAFFIC <span>·</span> COLLECT CHARGE <span>·</span> GO THE DISTANCE</p>
       </section>
@@ -75,7 +79,7 @@
           </div>
           <div class="instruction-item">
             <span class="instruction-icon magnet-icon" aria-hidden="true">N<span>S</span></span>
-            <div><strong>FLIP THE MAGNET</strong><p>Hold Space (or the magnet button) to pull in nearby charge orbs.</p></div>
+            <div><strong>FLIP THE MAGNET</strong><p>Press Space or tap the magnet button to switch polarity. Positive attracts nearby cars and orbs; negative pushes them away. Hold to engage the field.</p></div>
           </div>
           <div class="instruction-item">
             <span class="instruction-icon charge-icon" aria-hidden="true">↗</span>
@@ -116,7 +120,10 @@
 
     <div class="touch-controls" aria-label="Touch controls">
       <button id="leftButton" type="button" aria-label="Steer left">◀</button>
-      <button id="magnetButton" type="button" aria-label="Activate magnet">N<br><span>S</span></button>
+      <button id="magnetButton" type="button" aria-label="Switch magnetic polarity" aria-pressed="true">
+        <span id="magnetPole" class="magnet-pole">N</span>
+        <span id="magnetSign" class="magnet-sign">+</span>
+      </button>
       <button id="rightButton" type="button" aria-label="Steer right">▶</button>
     </div>
   </main>
