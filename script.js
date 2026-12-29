@@ -38,6 +38,7 @@ let roadOffset = 0;
 let shake = 0;
 let spawnTimer = 0;
 let pickupTimer = 0;
+let obstacleTimer = 0;
 let bestDistance = Number(localStorage.getItem("magneticRallyBest") || 0);
 
 const player = {
@@ -59,6 +60,7 @@ const player = {
 
 let traffic = [];
 let pickups = [];
+let obstacles = [];
 let particles = [];
 let polarityWaves = [];
 
@@ -229,8 +231,10 @@ function resetGame() {
   shake = 0;
   spawnTimer = 0.8;
   pickupTimer = 3;
+  obstacleTimer = 1.6;
   traffic = [];
   pickups = [];
+  obstacles = [];
   particles = [];
   polarityWaves = [];
   player.x = W / 2;
@@ -312,6 +316,42 @@ function spawnPickup() {
     radius: 16,
     spin: 0
   });
+}
+
+function spawnObstacle() {
+  const types = ["barrier", "rock", "movingBlock", "magneticHazard"];
+  const type = types[Math.floor(Math.random() * types.length)];
+  const bounds = roadBoundsAt(roadTop);
+  const margin = 34;
+  const x = bounds.left + margin + Math.random() * (bounds.right - bounds.left - margin * 2);
+
+  if (type === "barrier") {
+    obstacles.push({ type, x, y: roadTop - 30, width: 58, height: 22, speed: 0, vx: 0 });
+  } else if (type === "rock") {
+    obstacles.push({ type, x, y: roadTop - 30, width: 34, height: 30, speed: 0, vx: 0 });
+  } else if (type === "movingBlock") {
+    obstacles.push({
+      type,
+      x,
+      y: roadTop - 30,
+      width: 44,
+      height: 28,
+      speed: 40 + Math.random() * 50,
+      vx: (Math.random() < 0.5 ? -1 : 1) * (85 + Math.random() * 55)
+    });
+  } else {
+    obstacles.push({
+      type,
+      x,
+      y: roadTop - 30,
+      width: 36,
+      height: 36,
+      speed: 70 + Math.random() * 60,
+      vx: 0,
+      polarity: Math.random() < 0.5 ? 1 : -1,
+      pulse: Math.random() * Math.PI * 2
+    });
+  }
 }
 
 function burst(x, y, color, count) {
@@ -531,6 +571,12 @@ function update(dt) {
     pickupTimer = 5 + Math.random() * 4;
   }
 
+  obstacleTimer -= dt;
+  if (obstacleTimer <= 0) {
+    spawnObstacle();
+    obstacleTimer = clamp(1.8 - distance / 5000, 0.75, 1.8) * (0.8 + Math.random() * 0.45);
+  }
+
   const playerHitbox = {
     x: player.x,
     y: player.y,
@@ -601,6 +647,37 @@ function update(dt) {
       break;
     }
     if (car.y > H + 120) traffic.splice(i, 1);
+  }
+
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const obs = obstacles[i];
+    obs.y += (speed - obs.speed) * dt;
+    if (obs.type === "movingBlock") {
+      obs.x += obs.vx * dt;
+      const b = roadBoundsAt(obs.y);
+      const halfW = obs.width / 2 + 6;
+      if (obs.x < b.left + halfW) {
+        obs.x = b.left + halfW;
+        obs.vx = Math.abs(obs.vx);
+      } else if (obs.x > b.right - halfW) {
+        obs.x = b.right - halfW;
+        obs.vx = -Math.abs(obs.vx);
+      }
+    } else if (obs.type === "magneticHazard") {
+      obs.pulse += dt * 6;
+      if (magnetActive) {
+        const dir = obs.polarity === polarity ? -1 : 1;
+        obs.x += Math.sign(player.x - obs.x) * dir * 45 * dt;
+      }
+    }
+
+    if (rectsOverlap(playerHitbox, obs) && player.invulnerable <= 0) {
+      obstacles.splice(i, 1);
+      burst(obs.x, obs.y, "#ff5571", 18);
+      endGame();
+      break;
+    }
+    if (obs.y > H + 80) obstacles.splice(i, 1);
   }
 
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -1216,6 +1293,83 @@ function drawParticles() {
   ctx.globalAlpha = 1;
 }
 
+function drawObstacles() {
+  for (const obs of obstacles) {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+
+    if (obs.type === "barrier") {
+      const w = obs.width;
+      const h = obs.height;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(-w / 2 + 2, -h / 2 + 4, w, h);
+      ctx.fillStyle = "#e8344c";
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = "#f4f7fb";
+      for (let sx = -w / 2 + 6; sx < w / 2 - 6; sx += 16) {
+        ctx.fillRect(sx, -h / 2 + 3, 8, h - 6);
+      }
+      ctx.strokeStyle = "#161d29";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+    } else if (obs.type === "rock") {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(2, 5, 17, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#626d7e";
+      ctx.beginPath();
+      ctx.moveTo(-15, 6);
+      ctx.lineTo(-11, -12);
+      ctx.lineTo(3, -15);
+      ctx.lineTo(16, -5);
+      ctx.lineTo(14, 11);
+      ctx.lineTo(-4, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#8794a8";
+      ctx.beginPath();
+      ctx.moveTo(-9, -9);
+      ctx.lineTo(2, -13);
+      ctx.lineTo(8, -2);
+      ctx.lineTo(-4, 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (obs.type === "movingBlock") {
+      const w = obs.width;
+      const h = obs.height;
+      ctx.fillStyle = "#1a2436";
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeStyle = "#f2a63b";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = "#f2a63b";
+      ctx.fillRect(-w / 2 + 6, -3, w - 12, 6);
+    } else {
+      const color = obs.polarity === 1 ? "#66edff" : "#ff5571";
+      const r = 17 + Math.sin(obs.pulse) * 2;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(12, 18, 30, 0.9)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.font = "900 13px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(obs.polarity === 1 ? "N" : "S", 0, 1);
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.save();
   if (shake > 0) {
@@ -1226,6 +1380,7 @@ function render() {
   drawRoad();
 
   for (const pickup of pickups) drawPickup(pickup);
+  drawObstacles();
   for (const car of traffic) drawCar(car);
   drawPlayer();
   drawParticles();
