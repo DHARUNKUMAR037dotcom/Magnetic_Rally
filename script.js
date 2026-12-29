@@ -1805,6 +1805,13 @@ document.getElementById("instructionsStartButton").addEventListener("click", sta
 document.getElementById("restartButton").addEventListener("click", startGame);
 document.getElementById("nextLevelButton").addEventListener("click", startNextLevel);
 document.getElementById("victoryRestartButton").addEventListener("click", startGame);
+document.getElementById("resetBestButton").addEventListener("click", () => {
+  bestDistance = 0;
+  localStorage.removeItem("magneticRallyBest");
+  ui.best.textContent = "0";
+  ui.finalBest.textContent = "0";
+  ui.victoryBest.textContent = "0";
+});
 document.getElementById("pauseButton").addEventListener("click", () => {
   if (state === "playing") pauseGame();
   else if (state === "paused") resumeGame();
