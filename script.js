@@ -279,11 +279,13 @@ function startGame() {
   ui.gameOverOverlay.classList.add("overlay-hidden");
   ui.pauseOverlay.classList.add("overlay-hidden");
   lastTime = performance.now();
+  startMusic();
 }
 
 function pauseGame() {
   if (state === "playing") {
     state = "paused";
+    stopMusic();
     ui.pauseOverlay.classList.remove("overlay-hidden");
   }
 }
@@ -293,26 +295,67 @@ function resumeGame() {
     state = "playing";
     ui.pauseOverlay.classList.add("overlay-hidden");
     lastTime = performance.now();
+    startMusic();
   }
 }
 
 let audioCtx = null;
 let lastScrapeTime = 0;
+let lastMoveTime = 0;
+let isMuted = false;
+let musicInterval = null;
+let musicStep = 0;
+
+function ensureAudio() {
+  if (isMuted) return null;
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    audioCtx = new Ctx();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function startMusic() {
+  if (musicInterval || isMuted) return;
+  const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+  musicInterval = setInterval(() => {
+    if (state !== "playing" || isMuted) return;
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return;
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(bassNotes[musicStep % bassNotes.length], now);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+    musicStep++;
+  }, 190);
+}
+
+function stopMusic() {
+  if (musicInterval) {
+    clearInterval(musicInterval);
+    musicInterval = null;
+  }
+}
 
 function playSound(type) {
   try {
-    if (!audioCtx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      audioCtx = new Ctx();
-    }
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return;
 
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(ctxAudio.destination);
 
     if (type === "collision") {
       osc.type = "sawtooth";
@@ -332,6 +375,16 @@ function playSound(type) {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
       osc.start(now);
       osc.stop(now + 0.09);
+    } else if (type === "move") {
+      if (now - lastMoveTime < 0.18) return;
+      lastMoveTime = now;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(210, now + 0.06);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.start(now);
+      osc.stop(now + 0.07);
     } else if (type === "polarity") {
       osc.type = "sine";
       osc.frequency.setValueAtTime(380, now);
@@ -340,6 +393,31 @@ function playSound(type) {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       osc.start(now);
       osc.stop(now + 0.1);
+    } else if (type === "pickup") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    } else if (type === "levelup") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554.37, now + 0.09);
+      osc.frequency.setValueAtTime(659.25, now + 0.18);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.start(now);
+      osc.stop(now + 0.35);
+    } else if (type === "gameover") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.45);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+      osc.start(now);
+      osc.stop(now + 0.46);
     }
   } catch (_) {
     // Ignore audio errors when blocked by browser autoplay policy
@@ -361,6 +439,8 @@ function damagePlayer(amount, hitX, hitY) {
 function endGame() {
   if (state !== "playing") return;
   state = "gameover";
+  stopMusic();
+  playSound("gameover");
   shake = 16;
   const finalScore = Math.floor(score);
   if (finalScore > bestDistance) {
@@ -472,6 +552,7 @@ function update(dt) {
     level = 2;
     levelBannerTimer = 2.6;
     level2Timer = 45;
+    playSound("levelup");
   }
   if (level === 2) {
     level2Timer = Math.max(0, level2Timer - dt);
@@ -501,6 +582,7 @@ function update(dt) {
   }
 
   const steering = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (steering !== 0) playSound("move");
   const targetVelocity = steering * 310;
   const response = 1 - Math.exp(-10 * dt);
   player.vx += (targetVelocity - player.vx) * response;
@@ -835,6 +917,7 @@ function update(dt) {
     if (distanceToPlayer < player.collisionWidth * 0.6 + pickup.radius) {
       charge = Math.min(100, charge + 38);
       score += 100;
+      playSound("pickup");
       burst(pickup.x, pickup.y, "#66e9ff", 12);
       pickups.splice(i, 1);
     } else if (pickup.y > H + 40) {
@@ -1680,6 +1763,14 @@ document.getElementById("restartButton").addEventListener("click", startGame);
 document.getElementById("pauseButton").addEventListener("click", () => {
   if (state === "playing") pauseGame();
   else if (state === "paused") resumeGame();
+});
+document.getElementById("muteButton").addEventListener("click", () => {
+  isMuted = !isMuted;
+  const btn = document.getElementById("muteButton");
+  btn.textContent = isMuted ? "🔇" : "🔊";
+  btn.setAttribute("aria-label", isMuted ? "Unmute audio" : "Mute audio");
+  if (isMuted) stopMusic();
+  else if (state === "playing") startMusic();
 });
 document.getElementById("resumeButton").addEventListener("click", resumeGame);
 
