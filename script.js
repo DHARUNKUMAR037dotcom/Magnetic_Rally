@@ -51,6 +51,7 @@ const player = {
   vx: 0,
   lean: 0,
   invulnerable: 0,
+  hitFlash: 0,
   attached: false,
   attachedSide: null,
   attachFlash: 0,
@@ -204,6 +205,7 @@ function togglePolarity() {
   updatePolarityUI();
   if (state === "playing") {
     charge = Math.max(0, charge - 6);
+    playSound("polarity");
     const color = polarity === 1 ? "#66edff" : "#ff5571";
     burst(player.x, player.y, color, 12);
     for (let i = 0; i < 3; i++) {
@@ -241,6 +243,7 @@ function resetGame() {
   player.vx = 0;
   player.lean = 0;
   player.invulnerable = 0;
+  player.hitFlash = 0;
   player.attached = false;
   player.attachedSide = null;
   player.attachFlash = 0;
@@ -273,6 +276,68 @@ function resumeGame() {
     state = "playing";
     ui.pauseOverlay.classList.add("overlay-hidden");
     lastTime = performance.now();
+  }
+}
+
+let audioCtx = null;
+let lastScrapeTime = 0;
+
+function playSound(type) {
+  try {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "collision") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (type === "scrape") {
+      if (now - lastScrapeTime < 0.14) return;
+      lastScrapeTime = now;
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (type === "polarity") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(380, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.09);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+  } catch (_) {
+    // Ignore audio errors when blocked by browser autoplay policy
+  }
+}
+
+function damagePlayer(amount, hitX, hitY) {
+  player.stability = Math.max(0, player.stability - amount);
+  player.invulnerable = 1.05;
+  player.hitFlash = 0.35;
+  shake = 14;
+  burst(hitX, hitY, "#ff5571", 22);
+  playSound("collision");
+  if (player.stability <= 0) {
+    endGame();
   }
 }
 
@@ -386,6 +451,7 @@ function update(dt) {
   roadOffset += speed * dt;
   shake = Math.max(0, shake - dt * 30);
   player.invulnerable = Math.max(0, player.invulnerable - dt);
+  player.hitFlash = Math.max(0, player.hitFlash - dt);
   player.attachFlash = Math.max(0, player.attachFlash - dt);
   const targetPolarityBlend = polarity === 1 ? 1 : 0;
   polarityBlend += (targetPolarityBlend - polarityBlend) * (1 - Math.exp(-12 * dt));
@@ -484,10 +550,34 @@ function update(dt) {
   const safeRight = trackRight - visualHalfWidth - 3;
   if (player.x < safeLeft) {
     player.x = safeLeft;
-    if (player.vx < 0) player.vx = 0;
+    if (player.vx < 0) player.vx = -player.vx * 0.35;
+    if (!player.attached) {
+      player.stability = Math.max(0, player.stability - dt * 22);
+      shake = Math.max(shake, 3.5);
+      playSound("scrape");
+      if (Math.random() < dt * 20) {
+        burst(safeLeft - 12, player.y + (Math.random() - 0.5) * 30, "#ffb347", 2);
+      }
+      if (player.stability <= 0) {
+        endGame();
+        return;
+      }
+    }
   } else if (player.x > safeRight) {
     player.x = safeRight;
-    if (player.vx > 0) player.vx = 0;
+    if (player.vx > 0) player.vx = -player.vx * 0.35;
+    if (!player.attached) {
+      player.stability = Math.max(0, player.stability - dt * 22);
+      shake = Math.max(shake, 3.5);
+      playSound("scrape");
+      if (Math.random() < dt * 20) {
+        burst(safeRight + 12, player.y + (Math.random() - 0.5) * 30, "#ffb347", 2);
+      }
+      if (player.stability <= 0) {
+        endGame();
+        return;
+      }
+    }
   }
 
   const zonePhase = ((player.y - roadTop + roadOffset) % magneticZoneSpacing + magneticZoneSpacing) % magneticZoneSpacing;
@@ -643,8 +733,9 @@ function update(dt) {
 
     if (rectsOverlap(playerHitbox, car) && player.invulnerable <= 0) {
       traffic.splice(i, 1);
-      endGame();
-      break;
+      damagePlayer(35, car.x, car.y);
+      if (state !== "playing") break;
+      continue;
     }
     if (car.y > H + 120) traffic.splice(i, 1);
   }
@@ -673,9 +764,10 @@ function update(dt) {
 
     if (rectsOverlap(playerHitbox, obs) && player.invulnerable <= 0) {
       obstacles.splice(i, 1);
-      burst(obs.x, obs.y, "#ff5571", 18);
-      endGame();
-      break;
+      const dmg = obs.type === "barrier" || obs.type === "movingBlock" ? 35 : 25;
+      damagePlayer(dmg, obs.x, obs.y);
+      if (state !== "playing") break;
+      continue;
     }
     if (obs.y > H + 80) obstacles.splice(i, 1);
   }
@@ -1115,7 +1207,23 @@ function drawPlayer() {
     ctx.restore();
   }
 
+  if (player.hitFlash > 0 && state === "playing") {
+    const progress = 1 - player.hitFlash / 0.35;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 65, 85, ${1 - progress})`;
+    ctx.shadowColor = "#ff3158";
+    ctx.shadowBlur = 20;
+    ctx.lineWidth = 4 * (1 - progress) + 1;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 28 + progress * 48, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.save();
+  if (player.invulnerable > 0 && Math.floor(player.invulnerable * 16) % 2 === 0) {
+    ctx.globalAlpha = 0.45;
+  }
   const bob = Math.sin(performance.now() * 0.008) * 0.45;
   ctx.translate(player.x, player.y + bob);
   ctx.rotate(player.lean);
