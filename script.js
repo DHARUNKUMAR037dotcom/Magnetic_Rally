@@ -1826,5 +1826,5 @@ document.getElementById("muteButton").addEventListener("click", () => {
 });
 document.getElementById("resumeButton").addEventListener("click", resumeGame);
 
-ui.best.textContent = `${Math.floor(bestDistance)} m`;
+ui.best.textContent = `${Math.floor(bestDistance)}`;
 requestAnimationFrame(loop);
